@@ -1,5 +1,5 @@
 {
-  "update_time": "28 листопада 15:00",
+  "update_time": "28 листопада 19:45",
   "queues": {
     "1.1": {
       "понеділок": [],
@@ -8,7 +8,7 @@
       "четвер": [],
       "п'ятниця": [],
       "субота": [
-        "18:00-22:00"
+        "18:00-21:00"
       ],
       "неділя": []
     },
@@ -19,8 +19,7 @@
       "четвер": [],
       "п'ятниця": [],
       "субота": [
-        "16:00-20:00",
-        "22:00-00:00"
+        "16:00-20:00"
       ],
       "неділя": []
     },
@@ -32,7 +31,7 @@
       "п'ятниця": [],
       "субота": [
         "14:00-18:00",
-        "20:00-00:00"
+        "20:00-21:00"
       ],
       "неділя": []
     },
@@ -44,7 +43,7 @@
       "п'ятниця": [],
       "субота": [
         "12:00-16:00",
-        "18:00-22:00"
+        "18:00-21:00"
       ],
       "неділя": []
     },
@@ -56,8 +55,7 @@
       "п'ятниця": [],
       "субота": [
         "10:00-14:00",
-        "16:00-20:00",
-        "22:00-00:00"
+        "16:00-20:00"
       ],
       "неділя": []
     },
@@ -70,7 +68,7 @@
       "субота": [
         "08:00-12:00",
         "14:00-18:00",
-        "20:00-22:00"
+        "20:00-21:00"
       ],
       "неділя": []
     },
@@ -109,8 +107,7 @@
       "субота": [
         "02:00-06:00",
         "08:00-12:00",
-        "14:00-18:00",
-        "20:00-21:00"
+        "14:00-18:00"
       ],
       "неділя": []
     },
@@ -125,7 +122,7 @@
         "06:00-10:00",
         "12:00-14:00",
         "14:30-16:00",
-        "18:00-20:00"
+        "18:00-19:30"
       ],
       "неділя": []
     },
@@ -139,8 +136,7 @@
         "00:00-02:00",
         "06:00-08:00",
         "10:00-12:30",
-        "16:00-18:00",
-        "22:00-00:00"
+        "16:00-18:00"
       ],
       "неділя": []
     },
@@ -154,12 +150,12 @@
         "08:00-10:00",
         "10:30-12:00",
         "15:30-16:00",
-        "20:00-00:00"
+        "20:00-21:00"
       ],
       "неділя": []
     }
   },
-  "last_processed_url": "https://cdn4.telesco.pe/file/hh3fIM6gT-VhpUb8fI5XgXTra2N0jAHZ6cZ39XLUWhnfpXla_dUlLlH6hRAIaj49Izl7jRMNJpLG2PFlsIPZQikxf1I7Fxy9uFBESrWx3Dk_HZX4bm0HzO-hCjgSa5jqb60AdUHtSgcwFwZShAM1CCGBqVrywRhJJ-4i3HZicqwB79_rDRfjHIQE-YWGmYNK4axQRuLW5uD6-wsSYowav9MI_FBFhdXyw6quXAlwJlcFgv2GaoH5Cwm2oqQOYCro2bXzuDJXUFryzIWE5Znja5aQXe_9T58fdbUYHX5KcRbneHKTkeZz3_ma6LuDOW7Q_5DVAWjCjxshdqn7YayaFg.jpg",
-  "last_processed_text": "ГПВ на 28 листопада (зміни станом на 14:44), — АТ \"Сумиобленерго\". За оновленнями графіків вимкнення світла слідкуйте на сайті Суспільного.",
+  "last_processed_url": "https://cdn4.telesco.pe/file/D5iQ50PNO7JQOXQ8sKtW0YZF5UtbCLGmgRKBPk0_rYnOWzpyEB56_66hhMPw3NArppPa-DHDF929hHvy4ZJ-keeE3N73Y7w9_tZEBb_V0i4CBlyPgQQd05VQKnz7RZinEFyUfgBNe7JrDUB98yWR9BPdyBiFVCyPkKrickSF2AnVEqyvj1TpKtfO2_i7vLdSheieMU9-DfhgumrTgrYxO_gVgPJJv6YVvmuuRe_hEQrF5RdzbxKliwmvRFIm5-a4RL73cycbiEtxcklLmxWuVjwaUVsIMhHjaTJBvoexQZm9wjyN_ZETJvUkdBqDHCyqBL5RLiZ4nxyKv3sZ1XuWvA.jpg",
+  "last_processed_text": "ГПВ на 28 листопада (зміни станом на 19:21), — АТ \"Сумиобленерго\". За оновленнями графіків вимкнення світла слідкуйте на сайті Суспільного.",
   "last_processed_news_url": "https://t.me/suspilnesumy/49525"
 }
