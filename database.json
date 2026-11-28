@@ -1,5 +1,5 @@
 {
-  "update_time": "28 листопада 14:45",
+  "update_time": "28 листопада 15:00",
   "queues": {
     "1.1": {
       "понеділок": [],
@@ -83,7 +83,7 @@
       "субота": [
         "06:00-10:00",
         "12:00-16:00",
-        "18:00-20:00"
+        "18:00-21:00"
       ],
       "неділя": []
     },
@@ -109,7 +109,8 @@
       "субота": [
         "02:00-06:00",
         "08:00-12:00",
-        "14:00-18:00"
+        "14:00-18:00",
+        "20:00-21:00"
       ],
       "неділя": []
     },
@@ -123,7 +124,8 @@
         "00:00-04:00",
         "06:00-10:00",
         "12:00-14:00",
-        "14:30-16:00"
+        "14:30-16:00",
+        "18:00-20:00"
       ],
       "неділя": []
     },
@@ -137,6 +139,7 @@
         "00:00-02:00",
         "06:00-08:00",
         "10:00-12:30",
+        "16:00-18:00",
         "22:00-00:00"
       ],
       "неділя": []
@@ -150,12 +153,13 @@
       "субота": [
         "08:00-10:00",
         "10:30-12:00",
+        "15:30-16:00",
         "20:00-00:00"
       ],
       "неділя": []
     }
   },
-  "last_processed_url": "https://cdn4.telesco.pe/file/hsx5ZMv9-dg1TckAJek00C6WNTT2fiHM824VWFBi9IUyvMW0QtJE9t5EFCmCsQHKqqveTkJKtAzu-JDM8PiBnnbPprriYN9yjui0Z0HVV5lwopdza5NUF29PQpIykdPgFA3oNzKt-CNv8dtmc-fC4l_fvLodi3VyNQF7uFsvqC1WxFBszRijnFCnZkO8bYsB-Zf1cn1CUJE9qqGn7hm2SR688gp1rqW-CYQUwhJwvqeX-ib8tsPj70kZKv2FeXvXbH2n_yBXeeLGNfL8w7ZMTssJ2_d95p44EiqLPhaQqDmeuI5bddSryKlBgAGcu_lpKNkCcYflxaXFbpiPyu4A5w.jpg",
-  "last_processed_text": "ГПВ на 28 листопада (зміни станом на 13:42), — АТ \"Сумиобленерго\". За оновленнями графіків вимкнення світла слідкуйте на сайті Суспільного.",
+  "last_processed_url": "https://cdn4.telesco.pe/file/hh3fIM6gT-VhpUb8fI5XgXTra2N0jAHZ6cZ39XLUWhnfpXla_dUlLlH6hRAIaj49Izl7jRMNJpLG2PFlsIPZQikxf1I7Fxy9uFBESrWx3Dk_HZX4bm0HzO-hCjgSa5jqb60AdUHtSgcwFwZShAM1CCGBqVrywRhJJ-4i3HZicqwB79_rDRfjHIQE-YWGmYNK4axQRuLW5uD6-wsSYowav9MI_FBFhdXyw6quXAlwJlcFgv2GaoH5Cwm2oqQOYCro2bXzuDJXUFryzIWE5Znja5aQXe_9T58fdbUYHX5KcRbneHKTkeZz3_ma6LuDOW7Q_5DVAWjCjxshdqn7YayaFg.jpg",
+  "last_processed_text": "ГПВ на 28 листопада (зміни станом на 14:44), — АТ \"Сумиобленерго\". За оновленнями графіків вимкнення світла слідкуйте на сайті Суспільного.",
   "last_processed_news_url": "https://t.me/suspilnesumy/49445"
 }
