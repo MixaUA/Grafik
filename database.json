@@ -1,5 +1,5 @@
 {
-  "update_time": "28 листопада 09:45",
+  "update_time": "28 листопада 14:45",
   "queues": {
     "1.1": {
       "понеділок": [],
@@ -122,7 +122,8 @@
       "субота": [
         "00:00-04:00",
         "06:00-10:00",
-        "12:00-16:00"
+        "12:00-14:00",
+        "14:30-16:00"
       ],
       "неділя": []
     },
@@ -135,7 +136,7 @@
       "субота": [
         "00:00-02:00",
         "06:00-08:00",
-        "10:00-14:00",
+        "10:00-12:30",
         "22:00-00:00"
       ],
       "неділя": []
@@ -154,7 +155,7 @@
       "неділя": []
     }
   },
-  "last_processed_url": "https://cdn4.telesco.pe/file/JP8tD9EDvuFzsG_qzVaYYftad8l4khm7rYXg7NuMWdOWQp3_qVXuiN26y5QYB0sgHOpyYMv3DvjfOyeI6tnhH5EOpzvBFXB12uOoqjgR0sWk74zih17MIXChAz_77czATrL7ryg3a72Ka47tyxEoP-ACojmGW0k7FFreZvSVLffe0qN7IDp3fxJYGhEjizkmTPSnsCq_M_dLnbXwmAn_n5c_R7sLPNH7kO1Zm8p2RSXAdQsBCphy91kXHLAQAcpnfIgsTD_8PelVL7AfA6vB7a46OaAYFW-ONKBue19m8ldaHaqCIBpefnEgrTh67Z7BLQ99ecvCZvub5A7A3LxCNg.jpg",
-  "last_processed_text": "ГПВ на 28 листопада (зміни станом на 9:44), — АТ \"Сумиобленерго\". За оновленнями графіків вимкнення світла слідкуйте на сайті Суспільного.",
+  "last_processed_url": "https://cdn4.telesco.pe/file/hsx5ZMv9-dg1TckAJek00C6WNTT2fiHM824VWFBi9IUyvMW0QtJE9t5EFCmCsQHKqqveTkJKtAzu-JDM8PiBnnbPprriYN9yjui0Z0HVV5lwopdza5NUF29PQpIykdPgFA3oNzKt-CNv8dtmc-fC4l_fvLodi3VyNQF7uFsvqC1WxFBszRijnFCnZkO8bYsB-Zf1cn1CUJE9qqGn7hm2SR688gp1rqW-CYQUwhJwvqeX-ib8tsPj70kZKv2FeXvXbH2n_yBXeeLGNfL8w7ZMTssJ2_d95p44EiqLPhaQqDmeuI5bddSryKlBgAGcu_lpKNkCcYflxaXFbpiPyu4A5w.jpg",
+  "last_processed_text": "ГПВ на 28 листопада (зміни станом на 13:42), — АТ \"Сумиобленерго\". За оновленнями графіків вимкнення світла слідкуйте на сайті Суспільного.",
   "last_processed_news_url": "https://t.me/suspilnesumy/49445"
 }
