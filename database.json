@@ -1,5 +1,5 @@
 {
-  "update_time": "1 грудня 10:15",
+  "update_time": "1 грудня 18:31",
   "queues": {
     "1.1": {
       "понеділок": [],
@@ -137,7 +137,8 @@
       "вівторок": [
         "04:00-08:00",
         "10:00-14:00",
-        "16:00-20:00"
+        "16:00-20:00",
+        "22:00-00:00"
       ],
       "середа": [],
       "четвер": [],
@@ -150,7 +151,8 @@
       "вівторок": [
         "02:00-06:00",
         "08:00-12:00",
-        "14:00-18:00"
+        "14:00-18:00",
+        "20:00-22:00"
       ],
       "середа": [],
       "четвер": [],
@@ -159,7 +161,7 @@
       "неділя": []
     }
   },
-  "last_processed_url": "https://cdn4.telesco.pe/file/coM8ojSwJdxlTVwXDwoOJ6LfcgzBzXBRjwgJH8QuCw63g3AngyELhwjj5F_IccuIKa5yX5XH9_1bLe0bxvX-R_M8fSI9DfoSctdbd3SVC0DXTLsN67IdkJdrSPDGIf6hDQbaKXkbLPyCc1cqixwg3K_bBUlTxt-oobKFCLhUf_xS4MC-n3mseY55JBW3NrVuDWzkVlSbDCsPjzRj-En7-55c-Fin8CfZw_8UxiamQJS7gfdUYdliH8BwzmUKKOQAYXw2uUuitnglx4O9yBCEuuB_Xsx6aeXR5dIHbDEne2JZ1uYGMtMSE6yp39ivI9RZ5DNSH1DiAP18Bg03xAGuCw.jpg",
-  "last_processed_text": "ГПВ на 1 грудня, — АТ \"Сумиобленерго\"станом на 10:10. За оновленнями графіків вимкнення світла слідкуйте на сайті Суспільного.",
+  "last_processed_url": "https://cdn4.telesco.pe/file/f0o8M3NgY5vYToSrbBOzepPtO0VO4JQKgPXLZNM44fw9GHWqkVtUbWwagwqH-XNR3d8SeOLGkvt47kMiI7MvKJd4J0dFcNZJ5HUz9fyyXaZR4PzSyoIBN39SDXPNwL5tOI_UXxF11hubrVE9qleDbM646lJvlq4Xq8cw2SAs6__MyEbQDtrQjMW5BR2tuUesKkhOZE4pj-9mtvMrIuPyfS6_vkZd3HrBu7pHeAs2i2VGXdn_UnteytTO_C0QlK2vz7jR29xf2kXdXYrTkMUH0dx01Azt1vKFB6z_VPpzeNqmCIJUuFlcP-XjCNKP-nYhWUZ6xdddPUPpg7lSCqEcZw.jpg",
+  "last_processed_text": "ГПВ на 1 грудня, — АТ \"Сумиобленерго\"станом на 18:22. За оновленнями графіків вимкнення світла слідкуйте на сайті Суспільного.",
   "last_processed_news_url": "https://t.me/suspilnesumy/49580"
 }
