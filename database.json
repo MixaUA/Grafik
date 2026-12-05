@@ -1,5 +1,5 @@
 {
-  "update_time": "5 грудня 08:45",
+  "update_time": "5 грудня 09:01",
   "queues": {
     "1.1": {
       "понеділок": [],
@@ -9,7 +9,7 @@
       "п'ятниця": [],
       "субота": [
         "08:00-12:00",
-        "14:00-16:00"
+        "14:00-18:00"
       ],
       "неділя": []
     },
@@ -21,7 +21,7 @@
       "п'ятниця": [],
       "субота": [
         "06:00-10:00",
-        "12:00-14:00"
+        "12:00-16:00"
       ],
       "неділя": []
     },
@@ -33,7 +33,7 @@
       "п'ятниця": [],
       "субота": [
         "05:00-08:00",
-        "10:00-12:00"
+        "10:00-14:00"
       ],
       "неділя": []
     },
@@ -45,7 +45,7 @@
       "п'ятниця": [],
       "субота": [
         "05:00-06:00",
-        "08:30-10:00"
+        "08:30-12:00"
       ],
       "неділя": []
     },
@@ -56,7 +56,8 @@
       "четвер": [],
       "п'ятниця": [],
       "субота": [
-        "06:00-07:30"
+        "06:00-07:30",
+        "09:00-10:00"
       ],
       "неділя": []
     },
@@ -114,7 +115,7 @@
       "п'ятниця": [],
       "субота": [
         "14:00-18:00",
-        "20:00-22:00"
+        "20:00-00:00"
       ],
       "неділя": []
     },
@@ -126,7 +127,7 @@
       "п'ятниця": [],
       "субота": [
         "12:00-16:00",
-        "18:00-20:00"
+        "18:00-22:00"
       ],
       "неділя": []
     },
@@ -138,12 +139,12 @@
       "п'ятниця": [],
       "субота": [
         "10:00-14:00",
-        "16:00-18:00"
+        "16:00-20:00"
       ],
       "неділя": []
     }
   },
-  "last_processed_url": "https://cdn4.telesco.pe/file/Wj2zdjjj02bYkE_S9ZpJDfbTEhxeH-BgxuRxPnAr3m_wu83zuksEhkxs62ycTaAiG3ObLl6yxNn8wIikZvZSx-lTLhzgxqsFGbzs3I17LwxkRlwxHDaI2nqJig5TrVm-KrsAKHhwopZ_w5YZEt7-Ki1Q27BZ_X6fI1eqLpW24aR6lEdYV5g8y90doi2fhCoOGuTViGk127aontgshJf0nITz88-7aUl5Cc6CJGWaXjMn6l6rLqlTBH-wMAxYzB70MLUpmElvsMEiANu5ELK9xCweiwqpEpfTmRopls0LSMYwgKObsnlnBo0C1-XjfpDFFOXP2EIXNSw7471WhMOhGw.jpg",
-  "last_processed_text": "ГПВ на 5 грудня (оновлення 08:34), — АТ \"Сумиобленерго\".За оновленнями графіків вимкнення світла слідкуйте на сайті Суспільного.",
+  "last_processed_url": "https://cdn4.telesco.pe/file/cAJVpLsSUtFQLFWkEF96dpjLxk0mP0xIQ28omCeMRjTtkQ2JEAn3gqQ7r5OduNjOGSJ1VkQqfQR9F4YAYl1zAhZeAkcaeHpYLLrUWgTxe4TzvZ9VDPzXhD_oIfZq2_kkx0CxWQPCZchEhlj7puc9vlQqHU6PdI7fmicMVxEWmz-eeC76IjDpWoIf2ZyJ5eMpbflOnv1B6PdFTt-UjgZTTLkukRmgqKYE1n6E7kt7IW-Buk8ePUR24EIgzSdMd_f4Xf-DZopXpPPS77M1C3v-IRks8WzgS2D8MuAbCWjwGtXE635SpdDHXE2ZsMC63fMFWQhGfpGC3oBV9fxyyGdNlg.jpg",
+  "last_processed_text": "ГПВ на 5 грудня (оновлення 08:50), — АТ \"Сумиобленерго\".За оновленнями графіків вимкнення світла слідкуйте на сайті Суспільного.",
   "last_processed_news_url": "https://t.me/suspilnesumy/49676"
 }
