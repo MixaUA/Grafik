@@ -5,24 +5,6 @@
     },
     "OFF_event_index": 2,
     "ON_event_index": 2,
-    "forecast_2026-12-03": [
-        {
-            "hour": 6,
-            "code": 3,
-            "temp": -4,
-            "wind": 5,
-            "cloud": 100,
-            "hour_end": 21
-        },
-        {
-            "hour": 21,
-            "code": 71,
-            "temp": -5,
-            "wind": 6,
-            "cloud": 100,
-            "hour_end": 22
-        }
-    ],
     "forecast_2026-12-04": [
         {
             "hour": 6,
@@ -115,6 +97,47 @@
             "hour_end": 22
         }
     ],
-    "weather_day_report_2026-12-04": true,
-    "weather_night_report_2026-12-04": true
+    "forecast_2026-12-06": [
+        {
+            "hour": 6,
+            "code": 2,
+            "temp": -11,
+            "wind": 6,
+            "cloud": 63,
+            "hour_end": 7
+        },
+        {
+            "hour": 7,
+            "code": 1,
+            "temp": -12,
+            "wind": 5,
+            "cloud": 17,
+            "hour_end": 8
+        },
+        {
+            "hour": 8,
+            "code": 0,
+            "temp": -10,
+            "wind": 6,
+            "cloud": 0,
+            "hour_end": 13
+        },
+        {
+            "hour": 13,
+            "code": 1,
+            "temp": -8,
+            "wind": 6,
+            "cloud": 8,
+            "hour_end": 14
+        },
+        {
+            "hour": 14,
+            "code": 0,
+            "temp": -12,
+            "wind": 2,
+            "cloud": 0,
+            "hour_end": 22
+        }
+    ],
+    "weather_day_report_2026-12-05": true
 }
