@@ -1,5 +1,5 @@
 {
-  "update_time": "7 грудня 08:30",
+  "update_time": "7 грудня 09:01",
   "queues": {
     "1.1": {
       "понеділок": [
@@ -133,6 +133,7 @@
     },
     "6.1": {
       "понеділок": [
+        "10:00 - 12:00",
         "16:00 - 20:00",
         "22:00 - 00:00"
       ],
@@ -156,7 +157,7 @@
       "неділя": []
     }
   },
-  "last_processed_url": "https://cdn4.telesco.pe/file/SBBR5Ky_-YaX6jA5LBLEy7eXCpekVa_tM1TU8UGs94j6-EHNFtPNSan8cEzBxxxjK9awM_2V-cu0j7yhFU7IkUU_KWxkrWJ0ZOyXGQMzxLEcLTmICnj4Iqp1C4OtlqINIvTnLilXdK693zB1c8apsndOmrW6Jaj2h7xqPoxboLtbSPpKxcJWeSzCdu0YMGWlw2s43Li33S_IzT5Y0srNxi73v1M_BaYRfb0dXnQJQ32PnwQdgW6kBmW5HVP4U7fCe_aYWXJCYiQNibaCVfUUacbi5aNywFEvuQ_QUxrW8jWLtaKTrIlIw9y-lkFZRdoI6R2vBcp10SFnKFgSYM8FEw.jpg",
-  "last_processed_text": "ГПВ на 7 грудня (оновлено 07:28), — АТ \"Сумиобленерго\".За оновленнями графіків вимкнення світла слідкуйте на сайті Суспільного.",
+  "last_processed_url": "https://cdn4.telesco.pe/file/vjtz6N41CGYeGI6RE4Qrswm1exbKt_tHwdoCHF8VnkbsYMdnuxpjpAHiFZaL8tVWDWXLt05awamnqsz9UKOIDOL-fQQlnNraX7EGfE20XALeNWr-vu8s9tMbLIpECUdD6owq3Y4ZaeLNdhTafAQGJLiXd22F0egpJ0SHfbUKVvmnNtWvDUt4yXCZy8J92WMmYElkaC3MGfkZsiRtH28StG5zStrQOng0B2fiIOzlgly6IyrNXqO4RBvFsrlNBO1pkSfvHrFlBfWcYfuLu71LpXkzkAq5XFsu5jfD44a4bQfNa_pkQySpaqxE86QOcz32qE4802gVckNKBUVFtQYhqA.jpg",
+  "last_processed_text": "ГПВ на 7 грудня (оновлено 08:58), — АТ \"Сумиобленерго\".За оновленнями графіків вимкнення світла слідкуйте на сайті Суспільного.",
   "last_processed_news_url": "https://t.me/suspilnesumy/49676"
 }
