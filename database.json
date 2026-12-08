@@ -1,13 +1,12 @@
 {
-  "update_time": "8 грудня 11:01",
+  "update_time": "8 грудня 19:45",
   "queues": {
     "1.1": {
       "понеділок": [],
       "вівторок": [
         "02:00 - 06:00",
         "08:00 - 12:00",
-        "14:00 - 18:00",
-        "20:00 - 00:00"
+        "14:00 - 18:00"
       ],
       "середа": [],
       "четвер": [],
@@ -21,7 +20,7 @@
         "00:00 - 04:00",
         "06:00 - 10:00",
         "12:00 - 16:00",
-        "18:00 - 22:00"
+        "18:00 - 20:00"
       ],
       "середа": [],
       "четвер": [],
@@ -154,8 +153,7 @@
       "вівторок": [
         "04:00 - 08:00",
         "10:00 - 14:00",
-        "16:00 - 20:00",
-        "22:00 - 00:00"
+        "16:00 - 20:00"
       ],
       "середа": [],
       "четвер": [],
@@ -164,7 +162,7 @@
       "неділя": []
     }
   },
-  "last_processed_url": "https://cdn4.telesco.pe/file/C6YOX0XuWZ9Km3ZqRRNXmY65liyI40uR5ioDXt2ISSfyBLwojUpwWQTlWo52X1IA6xoQzbl-0oKlbxh8MRmG1WCfwMoWiboyJcph6lBTsswXEteVAIbEdljxn6z2OMTHyJW5eTF8yI5wZW_6YwV78l5EG-1bUQZBxdHgT1-MgeCsKiI1gTx9ZIsNnVirr-x2XVN1stYzeyK6-OLz35mAQ_WSmhPb70u5wUXHEJrGP9ai6B8BAOdRHtZf9-ZCdZ2Afqu0Mmq8Y9VG8YHqHAYy7y5k3EzI_hpm9-k0g4qzsWt18Yy2OoYx6oFgw1RoKmgt1QZah59J9e3mmmE1B3LN8w.jpg",
-  "last_processed_text": "ГПВ на 8 грудня. (Оновлено станом на 10:52)За оновленнями графіків вимкнення світла слідкуйте на сайті Суспільного.",
+  "last_processed_url": "https://cdn4.telesco.pe/file/ZmejW3BobIf8EriRTiZx4OwlY5-iVGvDRe1ImTbkLzWrfGxdDA59T_8e_RDd6Tol2HIhzumxpwOCdpgvJqzRewPwmUqO6RpU59EfUMjQdwvCBVZMrGe4SYSSyrQTrdzCBxjnEJscVSbfLKlGRyyCFoWuRnTM8x8v4PWbo_M07vXLXPyOPKjU3yC2BuVN-rEo_DAqahhOAgTrDFM0xMs0nGlI6d6DVJUB2msfCbGtl4iepofcaHZfVZLVhbERCff_iL_7A8co_W22jKpZsBpLpeJbkcJmxtQGeN34qhJJ7locgDPv9edZKgLrSVZRW0ukYFf8BX-2S_iezAnxvwaJrg.jpg",
+  "last_processed_text": "ГПВ на 8 грудня. (Оновлено станом на 19:00)За оновленнями графіків вимкнення світла слідкуйте на сайті Суспільного.",
   "last_processed_news_url": "https://t.me/suspilnesumy/49676"
 }
