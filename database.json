@@ -1,5 +1,5 @@
 {
-  "update_time": "12 грудня 08:15",
+  "update_time": "12 грудня 09:00",
   "queues": {
     "1.1": {
       "понеділок": [],
@@ -9,7 +9,8 @@
       "п'ятниця": [],
       "субота": [
         "10:00-14:00",
-        "16:00-18:00"
+        "16:00-20:00",
+        "22:00-00:00"
       ],
       "неділя": []
     },
@@ -21,7 +22,8 @@
       "п'ятниця": [],
       "субота": [
         "08:00-12:00",
-        "14:00-16:00"
+        "14:00-18:00",
+        "20:00-00:00"
       ],
       "неділя": []
     },
@@ -33,7 +35,8 @@
       "п'ятниця": [],
       "субота": [
         "06:00-10:00",
-        "12:00-14:00"
+        "12:00-16:00",
+        "18:00-22:00"
       ],
       "неділя": []
     },
@@ -45,7 +48,8 @@
       "п'ятниця": [],
       "субота": [
         "04:00-08:00",
-        "10:00-12:00"
+        "10:00-14:00",
+        "16:00-20:00"
       ],
       "неділя": []
     },
@@ -57,7 +61,8 @@
       "п'ятниця": [],
       "субота": [
         "02:00-06:00",
-        "08:00-10:00"
+        "08:00-12:00",
+        "14:00-18:00"
       ],
       "неділя": []
     },
@@ -69,7 +74,8 @@
       "п'ятниця": [],
       "субота": [
         "00:00-04:00",
-        "06:00-08:00"
+        "06:00-10:00",
+        "12:00-16:00"
       ],
       "неділя": []
     },
@@ -82,6 +88,7 @@
       "субота": [
         "00:00-02:00",
         "06:00-08:00",
+        "10:00-14:00",
         "22:00-00:00"
       ],
       "неділя": []
@@ -93,6 +100,7 @@
       "четвер": [],
       "п'ятниця": [],
       "субота": [
+        "08:00-12:00",
         "20:00-00:00"
       ],
       "неділя": []
@@ -104,6 +112,7 @@
       "четвер": [],
       "п'ятниця": [],
       "субота": [
+        "09:00-10:00",
         "18:00-22:00"
       ],
       "неділя": []
@@ -128,7 +137,7 @@
       "п'ятниця": [],
       "субота": [
         "14:00-18:00",
-        "20:00-22:00"
+        "20:00-00:00"
       ],
       "неділя": []
     },
@@ -140,12 +149,12 @@
       "п'ятниця": [],
       "субота": [
         "12:00-16:00",
-        "18:00-20:00"
+        "18:00-22:00"
       ],
       "неділя": []
     }
   },
-  "last_processed_url": "https://cdn4.telesco.pe/file/NnUgNMbAG29CqALjuKnUIqrvcxupgLK8pn49Ba3CxR2MtvLwT77bADU1bOefYMVQNwKkxDaETpgxol3AQqs7OgFfDqAIoA2un3hiTHIjVWVRU6Py_yRx8u4YdjKOWoqAntOG_LhvKo4vpT5wNKh1zsMJltR4GVC6bIUpE__upA_lXua_HDYWd-pJpX-srJQRQpvxczo2qhJocp3RNC2mxW9e25SU3_hpAsu2kIU28AWDWx_4CAT_ijZrWZc9g-lrrDPpyCLR8IenbMN3T2E28QgMjCthaPKgtdubF8zrPBi-OKCKxlAugfD1ZEa7JXLUsjnXtg67YnkgO1bkoEJevQ.jpg",
+  "last_processed_url": "https://cdn4.telesco.pe/file/T3w2_ewbJEBZO0_OB5NaIS-VpEEd4frk7Tsw_9I54bilhsO6KS6HyWa5tl1s-yOsV7vornvnltY_bHD-STYJzB0CoEgatsfLsBaM5T5GwTLb7SNr7rm84lFeA2YTZC_QpAKyRUpdAE5Y_zBR35Y5IRc2C38KlApNh67JffGSbO0cAkUiO-DOAVi_T_8Y_xGwW-7QNM81_tSiHgQDUPueoPCrFEi0paroPOjCjFWpk9C2L_Tvh1zYaXtDOszjnk_2wJYpHEoxaR1lURNncOlDC60HO8cKxB5BgIYCyw_ZoE5PiqFnvE57jJdTl3--a5KvXq9meH4IatyptGrZXvn0sw.jpg",
   "last_processed_text": "Графіки вимкнення світла на Сумщині на 12 грудня.За оновленнями графіків вимкнення світла слідкуйте на сайті Суспільного.",
   "last_processed_news_url": "https://t.me/suspilnesumy/49773"
 }
