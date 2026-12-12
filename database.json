@@ -1,5 +1,5 @@
 {
-  "update_time": "12 грудня 15:15",
+  "update_time": "12 грудня 18:45",
   "queues": {
     "1.1": {
       "понеділок": [],
@@ -49,8 +49,7 @@
       "субота": [
         "04:00 - 08:00",
         "10:00 - 14:00",
-        "16:00 - 20:00",
-        "22:00 - 00:00"
+        "16:00 - 20:00"
       ],
       "неділя": []
     },
@@ -63,8 +62,7 @@
       "субота": [
         "02:00 - 06:00",
         "08:00 - 12:00",
-        "14:00 - 18:00",
-        "20:00 - 00:00"
+        "14:00 - 18:00"
       ],
       "неділя": []
     },
@@ -77,8 +75,7 @@
       "субота": [
         "00:00 - 04:00",
         "06:00 - 10:00",
-        "12:00 - 16:00",
-        "18:00 - 22:00"
+        "12:00 - 16:00"
       ],
       "неділя": []
     },
@@ -92,7 +89,7 @@
         "00:00 - 02:00",
         "06:00 - 08:00",
         "10:00 - 14:00",
-        "16:00 - 20:00",
+        "16:00 - 18:00",
         "22:00 - 00:00"
       ],
       "неділя": []
@@ -160,7 +157,7 @@
       "неділя": []
     }
   },
-  "last_processed_url": "https://cdn4.telesco.pe/file/VvcaW7wAAWooepP-pv_xF1tGMvZwtaSFieuS0R_CfzfD4RJsCeDnyLnFljdDQa8aqaMLrh8SbI2l6xqc1VSlY3sktoKrM2UhslZzAzRRIG-AT9fF0X0zhGTQtsG-XXQhszatuPNNhFuIas1LaHIvlATxBHtRzosJJC38EErqlxY7MofaYSXN_7mIbtOrthpuN6Cu-Qkx1LcsQLyRY2HExfjsjS8LPvRfVNQdkLojat0oyA5XO3JkBS-gl64wZHBdbGI16AvNxNDjU2SZkoew4z6Qa3hbxALIvijUhj99z8AZwcNt_TG62sCvMPhOA9NCvdSEAV26CnQjSuBD4TzPbg.jpg",
-  "last_processed_text": "Графіки вимкнення світла на Сумщині на 12 грудня. Зміни станом на 14:45.За оновленнями графіків вимкнення світла слідкуйте на сайті Суспільного.",
+  "last_processed_url": "https://cdn4.telesco.pe/file/EjLyDIwR6zSDKeOJixurhbvl2L9zDWKlmEDMGWjvnWWmlZRx-frTbqDQcxEsgNa3xvpnRDCi_oKbEuLRjFM8U3ztD02xQN2Luoj0DVrBmBIpjMsGCEUIQqKne6RtPzpjnyjHZBtI79WgbP7y5qsRPmu9yn6VFi9eXMwpTfWSQZJTpwoKgUkGUMHaD6k71iu9iJA4c-jG5ipcxQrz0mVb0S5KTfNTVFXB-3GpuVhUkpPgTF0GCxGF6aGSCzhwbcfx8wNZZv8m5Ap8bDX36X8mLrY7v7o3xgxM6pqlMZZt4b_tYhi1TePgRtIDXe6PhHTvvzirNmHnoLiAa6suWjQF7Q.jpg",
+  "last_processed_text": "Графіки вимкнення світла на Сумщині на 12 грудня. Зміни станом на 18:00.За оновленнями графіків вимкнення світла слідкуйте на сайті Суспільного.",
   "last_processed_news_url": "https://t.me/suspilnesumy/49773"
 }
