@@ -4,49 +4,7 @@
         "tomorrow": "Завтрашній ранок принесе прохолоду та хмарність, не виключений невеличкий дощик. Протягом дня буде свіжо, і мокрий настрій може тривати, адже можливі опади. Обов'язково візьміть з собою парасольку, щоб негода не застала вас зненацька."
     },
     "OFF_event_index": 5,
-    "ON_event_index": 3,
-    "forecast_2026-12-11": [
-        {
-            "hour": 6,
-            "code": 3,
-            "temp": -7,
-            "wind": 6,
-            "cloud": 86,
-            "hour_end": 8
-        },
-        {
-            "hour": 8,
-            "code": 2,
-            "temp": -6,
-            "wind": 12,
-            "cloud": 63,
-            "hour_end": 12
-        },
-        {
-            "hour": 12,
-            "code": 3,
-            "temp": -4,
-            "wind": 15,
-            "cloud": 90,
-            "hour_end": 13
-        },
-        {
-            "hour": 13,
-            "code": 2,
-            "temp": -4,
-            "wind": 16,
-            "cloud": 73,
-            "hour_end": 14
-        },
-        {
-            "hour": 14,
-            "code": 3,
-            "temp": -4,
-            "wind": 18,
-            "cloud": 98,
-            "hour_end": 22
-        }
-    ],
+    "ON_event_index": 4,
     "forecast_2026-12-12": [
         {
             "hour": 6,
@@ -163,6 +121,47 @@
             "hour_end": 22
         }
     ],
-    "weather_day_report_2026-12-12": true,
-    "weather_night_report_2026-12-12": true
+    "forecast_2026-12-14": [
+        {
+            "hour": 6,
+            "code": 3,
+            "temp": -4,
+            "wind": 11,
+            "cloud": 100,
+            "hour_end": 14
+        },
+        {
+            "hour": 14,
+            "code": 71,
+            "temp": -2,
+            "wind": 12,
+            "cloud": 100,
+            "hour_end": 17
+        },
+        {
+            "hour": 17,
+            "code": 77,
+            "temp": -2,
+            "wind": 10,
+            "cloud": 98,
+            "hour_end": 18
+        },
+        {
+            "hour": 18,
+            "code": 71,
+            "temp": -2,
+            "wind": 9,
+            "cloud": 100,
+            "hour_end": 19
+        },
+        {
+            "hour": 19,
+            "code": 77,
+            "temp": -2,
+            "wind": 6,
+            "cloud": 100,
+            "hour_end": 22
+        }
+    ],
+    "weather_day_report_2026-12-13": true
 }
