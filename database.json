@@ -1,5 +1,5 @@
 {
-  "update_time": "14 грудня 07:30",
+  "update_time": "14 грудня 09:30",
   "queues": {
     "1.1": {
       "понеділок": [
@@ -137,6 +137,7 @@
       "понеділок": [
         "00:00 - 00:30",
         "08:00 - 10:00",
+        "12:00 - 14:00",
         "18:00 - 22:00"
       ],
       "вівторок": [],
@@ -148,6 +149,7 @@
     },
     "6.2": {
       "понеділок": [
+        "10:00 - 12:00",
         "16:00 - 20:00",
         "22:00 - 00:00"
       ],
@@ -159,7 +161,7 @@
       "неділя": []
     }
   },
-  "last_processed_url": "https://cdn4.telesco.pe/file/IFs8zBtq3VpnoVLM8OBKGYNJ7LBcOiM4eHi_g4gOIanHqMJfnasouY_aI07CJvfa3jg0J3XA3hNDdTI39qe4Yrv1RRP9ldVEdq4Zg4G4x5oBmNadaE5b8xgQowxkYfVnws5Q3xJv0vpMil12ffi4ZN-OpAOHWkkUrlaEqFhrO4AhFtSawyvYAzoqWxeae9Td1Ao129jrCAMxVUA2PaEFG0Lz2lBSAf4w8c2zXU0KLNPELPK226J9ybDnhgJKkFcJJ6l3SUyRcs-8jsKvYRKmlgpXVQgmaa4C01PSjHd-nEmPOUN4qZPaXVsNe25Q4Dmu7JV8dcN7PO1AkkUCr3SRxA.jpg",
+  "last_processed_url": "https://cdn4.telesco.pe/file/TABBmUP7C46pa9wfUhfmE8oDYLUoEbDTKBpb8odWof-u0cioDHXR5BGpr4X73EDrqX2nh42M4wIiw2dBjPV6rd9aDwR2Dr6YNxxxrAUKS123XiFuHaE84aHCRlo2tonuNTWdG8uwqsXyapuyrHNNm0nT4XWy5PeyPHuZ00A0evwR44fdyFyjtmPHKRgO61CZ3gWQEvjalKBdljEI-ZnmEQkKzXWVX1PhXApw_suTDxj1W1E65aiILT2BMRywSRmM0hZSZY6R8eYs8Z4_lPWFbO7n2PcuYwVHBiFmWmKhMBCCyGzEOqyWVFmRl_N15_jtBrbkyTBtQEVZ48SYiIXtfQ.jpg",
   "last_processed_text": "Графіки вимкнення світла на Сумщині на 14 грудня.За оновленнями графіків вимкнення світла слідкуйте на сайті Суспільного.",
   "last_processed_news_url": "https://t.me/suspilnesumy/49773"
 }
