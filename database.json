@@ -1,5 +1,5 @@
 {
-  "update_time": "15 грудня 15:00",
+  "update_time": "15 грудня 15:45",
   "queues": {
     "1.1": {
       "понеділок": [],
@@ -21,7 +21,7 @@
         "02:00 - 06:00",
         "08:00 - 12:00",
         "14:00 - 18:00",
-        "20:00 - 00:00"
+        "20:00 - 22:00"
       ],
       "середа": [],
       "четвер": [],
@@ -35,7 +35,7 @@
         "00:00 - 04:00",
         "06:00 - 10:00",
         "12:00 - 16:00",
-        "18:00 - 22:00"
+        "18:00 - 20:00"
       ],
       "середа": [],
       "четвер": [],
@@ -50,7 +50,7 @@
         "04:00 - 06:00",
         "06:30 - 08:00",
         "10:00 - 14:00",
-        "16:00 - 20:00",
+        "16:00 - 18:00",
         "22:00 - 00:00"
       ],
       "середа": [],
@@ -64,7 +64,7 @@
       "вівторок": [
         "02:30 - 05:30",
         "08:00 - 12:00",
-        "14:00 - 18:00",
+        "14:00 - 16:00",
         "20:00 - 00:00"
       ],
       "середа": [],
@@ -166,7 +166,7 @@
       "неділя": []
     }
   },
-  "last_processed_url": "https://cdn4.telesco.pe/file/AEuKsq40H2EGtpxIE3zMqpp091SyH5VS84SnD-Yh8LCFxLd2BZG-eW5QgZeuKeD94mi8hfUXGtkQrlWXZy33fNI8wzXgN7Ow1haWbA0aDXzeHZma3FdpE5sctePGbyJOtrwXal7_jkRpDzhRgrY2ytCOlx7gxbkQz05-EJc6iIHCkhyS6Fgzs5PdQKwVHbwmqdTAFpvUuPlLA1iTOELCPt3tfqyCWo-AySvBdkLQsXktES0NNYK8KtBDPqDm-bFtawbXhOX2bS8XjQXUTIZvNx57JWjGHrji1hHLMudvu9AP21pYmGV5YlSI610w6ShApZbyOaz--RECy6FIo9u8BA.jpg",
-  "last_processed_text": "Графіки вимкнення світла на Сумщині на 15 грудня (оновлено 14:50).За оновленнями графіків вимкнення світла слідкуйте на сайті Суспільного.",
+  "last_processed_url": "https://cdn4.telesco.pe/file/NEn-cokXsiL7khrAz3EyuDPZpEK-95chRzKDDfYzNhIPK2mkXFzpxCP6tW5iPehtq4CPaAgd39IfTHMfVfVyr_S2rEHekkRBHYbi5q6g9x4Nd0jMTf8VkU4pxFj9Fiv6xafBhAl9Owy67DVpsqdHJAm_Mb4esKmbztGLpqIk96fA12NSPuCt4vt4iCjDQN-kcjn9Ig4SvgOog6KVpvJ9mMIXGucJs9me1LZbDseeEXmCiA5mWMScG7f0x-dFMCK6Xx9B59OSteyU7iUaTeyDMEJjryarR9X2glWv9Ve8vBErtc6-8kIQ0AtHlMciaGTFV1FI5yVrt0s5ukDX-sD0jA.jpg",
+  "last_processed_text": "Графіки вимкнення світла на Сумщині на 15 грудня (оновлено 15:38).За оновленнями графіків вимкнення світла слідкуйте на сайті Суспільного.",
   "last_processed_news_url": "https://t.me/suspilnesumy/49773"
 }
