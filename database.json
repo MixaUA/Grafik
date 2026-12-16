@@ -1,5 +1,5 @@
 {
-  "update_time": "16 грудня 20:45",
+  "update_time": "16 грудня 23:15",
   "queues": {
     "1.1": {
       "понеділок": [],
@@ -44,7 +44,7 @@
         "20:00-00:00"
       ],
       "четвер": [
-        "06:00 - 08:00",
+        "04:00 - 08:00",
         "10:00 - 14:00",
         "16:00 - 20:00"
       ],
@@ -60,6 +60,7 @@
         "18:00-22:00"
       ],
       "четвер": [
+        "02:00 - 06:00",
         "08:00 - 12:00",
         "14:00 - 18:00"
       ],
@@ -76,6 +77,7 @@
         "22:00-00:00"
       ],
       "четвер": [
+        "00:00 - 04:00",
         "06:00 - 10:00",
         "12:00 - 16:00",
         "18:00 - 20:00"
@@ -93,7 +95,8 @@
         "20:00-00:00"
       ],
       "четвер": [
-        "06:00 - 08:00",
+        "00:00 - 02:00",
+        "04:00 - 08:00",
         "10:00 - 14:00",
         "16:00 - 18:00",
         "22:00 - 00:00"
@@ -111,6 +114,7 @@
         "18:00-22:00"
       ],
       "четвер": [
+        "02:00 - 06:00",
         "08:00 - 12:00",
         "14:00 - 16:00",
         "20:00 - 00:00"
@@ -128,6 +132,7 @@
         "16:00-20:00"
       ],
       "четвер": [
+        "00:00 - 04:00",
         "06:00 - 10:00",
         "12:00 - 14:00",
         "18:00 - 22:00"
@@ -145,6 +150,7 @@
         "14:00-18:00"
       ],
       "четвер": [
+        "00:00 - 02:00",
         "10:00 - 12:00",
         "16:00 - 20:00",
         "22:00 - 00:00"
@@ -207,7 +213,7 @@
       "неділя": []
     }
   },
-  "last_processed_url": "https://cdn4.telesco.pe/file/ptK09vDNvI3b6V5FSwDn12CFgIi9A1GMxJ0OQPNeRbaCs2SrYzToU5KFKD04UVcDSvMP6h3Rdfz6mSnbjh2bt628rgcPbbdgGPjDUqiy6pMUrYI_N6Mu_Vgnq8aVeMBq4MLZ9AET11DLlQhIhSdr6475zPxSn_Zvj9VsGdjR1xLb4drwt-J8ciU53y1mzMfWWAXFbOmvtnvEmywYaC7pN0eHoZvUZ500B07wsY8X28j53fqMojzwWvsvtAS-so3GPTWjuhfXo9-D1Dy5ZLX7tiTLLGLDvUzZFAct7V_qZlGQLlq0OSCTJddDrBk3of_UuEuNjaZdNRLFPqrtiyi4kw.jpg",
-  "last_processed_text": "Графіки вимкнення світла на Сумщині на 17 грудня.За оновленнями графіків вимкнення світла слідкуйте на сайті Суспільного.",
+  "last_processed_url": "https://cdn4.telesco.pe/file/kprgx8O7wjg61g4i_7mv_RQAok1r_o8-0iQvYFWtx7qh4ijLOMq5oOUI2qwhRayJMtF1CLIHyT3KR5Z1Qpbv2AhWSXkuW1OPMmmEZlSFTTbaDtavHki4HVnfMcr_SFgEuwtakiAVeHlo513Kq-iAXpOnAHEPjoYrhj4vwbA8U4gv4DwaXSEEvleSTFa6Gffp59h1YFspySph6Dpmd4ckb2wEq4HcFyprBpdOpkn19F-IYPm3ipepUlPUKWy9aMnXW3xDP7h30V5AYMMsvN58aoV991GUQp2He2zfGGO60RpH7Xv2jYhAO3o77pPF9nluq1_dUnHA5Wnz2xj2A9oQWQ.jpg",
+  "last_processed_text": "Графіки вимкнення світла на Сумщині на 17 грудня станом на 23:05.За оновленнями графіків вимкнення світла слідкуйте на сайті Суспільного.",
   "last_processed_news_url": "https://t.me/suspilnesumy/49906"
 }
