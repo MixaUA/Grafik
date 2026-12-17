@@ -1,5 +1,5 @@
 {
-  "update_time": "17 грудня 09:30",
+  "update_time": "17 грудня 10:45",
   "queues": {
     "1.1": {
       "понеділок": [],
@@ -34,8 +34,7 @@
       "четвер": [
         "04:00 - 08:00",
         "10:00 - 14:00",
-        "16:00 - 20:00",
-        "22:00 - 00:00"
+        "16:00 - 20:00"
       ],
       "п'ятниця": [],
       "субота": [],
@@ -48,8 +47,7 @@
       "четвер": [
         "02:00 - 06:00",
         "08:00 - 12:00",
-        "14:00 - 18:00",
-        "20:00 - 00:00"
+        "14:00 - 18:00"
       ],
       "п'ятниця": [],
       "субота": [],
@@ -63,7 +61,7 @@
         "00:00 - 04:00",
         "06:00 - 10:00",
         "12:00 - 16:00",
-        "18:00 - 22:00"
+        "18:00 - 20:00"
       ],
       "п'ятниця": [],
       "субота": [],
@@ -77,7 +75,7 @@
         "00:00 - 02:00",
         "04:00 - 08:00",
         "10:00 - 14:00",
-        "16:00 - 20:00",
+        "16:00 - 18:00",
         "22:00 - 00:00"
       ],
       "п'ятниця": [],
@@ -91,7 +89,7 @@
       "четвер": [
         "02:00 - 06:00",
         "08:00 - 12:00",
-        "14:00 - 18:00",
+        "14:00 - 16:00",
         "20:00 - 00:00"
       ],
       "п'ятниця": [],
@@ -105,7 +103,7 @@
       "четвер": [
         "00:00 - 04:00",
         "06:00 - 10:00",
-        "12:00 - 16:00",
+        "12:00 - 14:00",
         "18:00 - 22:00"
       ],
       "п'ятниця": [],
@@ -119,7 +117,7 @@
       "четвер": [
         "00:00 - 02:00",
         "07:00 - 08:00",
-        "10:00 - 14:00",
+        "10:00 - 12:00",
         "16:00 - 20:00",
         "22:00 - 00:00"
       ],
@@ -132,7 +130,7 @@
       "вівторок": [],
       "середа": [],
       "четвер": [
-        "08:00 - 12:00",
+        "08:00 - 10:30",
         "14:00 - 18:00",
         "20:00 - 00:00"
       ],
@@ -170,7 +168,7 @@
       "неділя": []
     }
   },
-  "last_processed_url": "https://cdn4.telesco.pe/file/D-pm8dRVdJxkZ7wuPZQThNGkLcO_ezwiS9UFz7al3POBZDwzfi6soHC-CLc0Kmwyewmphp6okhZobl8NZsuzBY4AC77IZOMCDWOZyGC9O6OOHH5r5nh7HiUsyBi2_YUpdHmoyQWH0aS8fQBKOrmn8oEWM6-NPa0OvND-Z_UX8yDOYniYl96YErLIwo7MPxqVotdgAneDOQhay9bdOlucxJiUHdEuh_zqMbkAiUMlhrsnOew35o4bS0QI7FLGKmSsOS4SqQtAVdH1KLBLIXuYNNq8VCcSjFpEGNV0PBQ_u4liAVR4zpNNxuI2_uF8WS7au4wKErtKPUN-LDlflk7fxw.jpg",
-  "last_processed_text": "Графіки вимкнення світла на Сумщині на 17 грудня станом на 08:52.За оновленнями графіків вимкнення світла слідкуйте на сайті Суспільного.",
+  "last_processed_url": "https://cdn4.telesco.pe/file/PMwPz00nBdugoT9zdI6ZWfdRkGxYw3MlNekZI_XnZ4g_yfhl8HZFA9Nyb2WKNPXtudaQ-RO76Q4Vrrh-FRIecDTPl5brMbsDk-RJhfG0gozMJx667YccMpoAEAfufyjMsXfB0x1Ro3Xv-rzoJ3kGEE56hImqCfNxRjDGcWdlIW06HZCJSyK6FGFfmLXwtV2Y1QTjpB8CEeAI2StvYGxGskS0PuYrpqb3ZJTiT4ncxYgON7dljUF05aI8IXCKBWrW0XSt7iVj1-aUs0muPg7DQAom9uLhMZ6Dm9_K8H2F0uGsMnWSQWvLhUbr7AusBsdAtLs1Q1WtRHJNl_iYJekFlg.jpg",
+  "last_processed_text": "Графіки вимкнення світла на Сумщині на 17 грудня станом на 10:43.За оновленнями графіків вимкнення світла слідкуйте на сайті Суспільного.",
   "last_processed_news_url": "https://t.me/suspilnesumy/49906"
 }
