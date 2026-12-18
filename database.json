@@ -1,5 +1,5 @@
 {
-  "update_time": "18 грудня 08:01",
+  "update_time": "18 грудня 08:15",
   "queues": {
     "1.1": {
       "понеділок": [],
@@ -9,6 +9,7 @@
       "п'ятниця": [
         "00:00-02:00",
         "06:00-08:00",
+        "10:00-12:00",
         "22:00-00:00"
       ],
       "субота": [],
@@ -21,6 +22,7 @@
       "четвер": [],
       "п'ятниця": [
         "02:00-03:30",
+        "08:00-10:00",
         "20:00-00:00"
       ],
       "субота": [],
@@ -82,7 +84,8 @@
       "четвер": [],
       "п'ятниця": [
         "10:00-14:00",
-        "16:00-20:00"
+        "16:00-20:00",
+        "22:00-00:00"
       ],
       "субота": [],
       "неділя": []
@@ -94,7 +97,8 @@
       "четвер": [],
       "п'ятниця": [
         "08:00-12:00",
-        "14:00-18:00"
+        "14:00-18:00",
+        "20:00-22:00"
       ],
       "субота": [],
       "неділя": []
@@ -106,7 +110,8 @@
       "четвер": [],
       "п'ятниця": [
         "06:00-10:00",
-        "12:00-16:00"
+        "12:00-16:00",
+        "18:00-20:00"
       ],
       "субота": [],
       "неділя": []
@@ -118,7 +123,8 @@
       "четвер": [],
       "п'ятниця": [
         "04:00-08:00",
-        "10:00-14:00"
+        "10:00-14:00",
+        "16:00-18:00"
       ],
       "субота": [],
       "неділя": []
@@ -130,7 +136,8 @@
       "четвер": [],
       "п'ятниця": [
         "02:00-06:00",
-        "08:00-12:00"
+        "08:00-12:00",
+        "14:00-16:00"
       ],
       "субота": [],
       "неділя": []
@@ -142,13 +149,14 @@
       "четвер": [],
       "п'ятниця": [
         "00:00-04:00",
-        "06:00-10:00"
+        "06:00-10:00",
+        "12:00-14:00"
       ],
       "субота": [],
       "неділя": []
     }
   },
-  "last_processed_url": "https://cdn4.telesco.pe/file/DT0EU7mT5ceBMVbbbhtFP0niBG26Y507cD61lu558iuHtXOv5vc30bB3r-qlIbw5u1j_wLHGrl1hs6xaJYYH0Z9aUFbYCOMLyuGOXIpJ-ABVDlu6lLLycXT1v5GxU91EeMcVNHEX8QTWik9BgfNaWblhisbhA7lQlkJbcXWmquU-oXWZ24AgDlDo6xV5Wr4cYtcq5m4ZmQS5WpwXG6NUGUESIq1nDuVGjmwMGVvR3r1bBTDqRl8-5MmkNY4ASWUbknK0DHLlSzyZFnCV3vsdIK5KCkkug6cuDI1y1UUCyRklYHwXOmpX2_a2tjG7IedgYASG7Xa6-CRyTfuDf4oIcQ.jpg",
-  "last_processed_text": "ГПВ на 18 грудня (оновлення о 5:34).За оновленнями графіків вимкнення світла слідкуйте на сайті Суспільного.",
+  "last_processed_url": "https://cdn4.telesco.pe/file/RRAOahDgEW5aoC27IGzgFtfcFnWKIYlnB3ZC8s6FJF7xGLxeZ44o16H76tM4ibczKaKlwo_jXXa6QZMnCWhFbgwEGRqTClyiCsoSunOBLHTw1dFbqc-Ffnrq2lm3lhFui68j4VMC2cbdGRgN6SWKV_zYi1kX1yGKqui-B-OPJodnoeZswkRrqFgcs-0wNH1p_lvSKriuKpt6w_wFiqBG4qtYiR1ntLQ1LXPu2copIF3HOGatoIae61v2V45YVu_0wRFrwTcPKVR-SUxIghcPTX7xl6f37VRjCXsM5uxtUc1VHc7ZRHWHTHiZwqsxNfLqbSGWRcfz_jHumQ-RckO9mw.jpg",
+  "last_processed_text": "ГПВ на 18 грудня (оновлення о 8:07).За оновленнями графіків вимкнення світла слідкуйте на сайті Суспільного.",
   "last_processed_news_url": "https://t.me/suspilnesumy/49906"
 }
