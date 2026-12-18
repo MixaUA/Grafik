@@ -1,5 +1,5 @@
 {
-  "update_time": "18 грудня 14:00",
+  "update_time": "18 грудня 15:30",
   "queues": {
     "1.1": {
       "понеділок": [],
@@ -10,7 +10,6 @@
         "00:00 - 02:00",
         "06:00 - 08:00",
         "10:00 - 14:00",
-        "16:00 - 18:00",
         "22:00 - 00:00"
       ],
       "субота": [],
@@ -24,7 +23,7 @@
       "п'ятниця": [
         "02:00 - 03:30",
         "08:00 - 12:00",
-        "14:00 - 16:00",
+        "14:00 - 15:30",
         "20:00 - 00:00"
       ],
       "субота": [],
@@ -129,8 +128,7 @@
       "п'ятниця": [
         "04:00 - 08:00",
         "10:00 - 14:00",
-        "16:00 - 20:00",
-        "22:00 - 00:00"
+        "16:00 - 20:00"
       ],
       "субота": [],
       "неділя": []
@@ -143,8 +141,7 @@
       "п'ятниця": [
         "02:00 - 06:00",
         "08:00 - 12:00",
-        "14:00 - 18:00",
-        "20:00 - 22:00"
+        "14:00 - 18:00"
       ],
       "субота": [],
       "неділя": []
@@ -157,14 +154,13 @@
       "п'ятниця": [
         "00:00 - 04:00",
         "06:00 - 10:00",
-        "12:00 - 16:00",
-        "18:00 - 20:00"
+        "12:00 - 16:00"
       ],
       "субота": [],
       "неділя": []
     }
   },
-  "last_processed_url": "https://cdn4.telesco.pe/file/Yu5Z1CRxdk30X9rWxtpq6XXpw23FCtyQb48_XuKsDGS2tfrNq7UvbiP5uUo2LRcuhdVdmkQ9ksO2i3eYKpa7WW0xyKVYsMLb5TaRgsZ53cP5JfPvG0udY_3t1YZVBN36gAwBitQkYeLc6scMAVHr4iUNzWJZZWvpcXGx5u7mjncff79HaEB50OgjUD3yw4tyzaQtiotvs7_N_42riOUZrVyQJJD8Hr03BMKvcWcH7I72xhAdTb365iENx0ZsldFLHphlZJNko-hsLIsHCc6LHymjv7Jp2DGCgFowYhdeLqB0THzdpS6IevPaWcrIs1B-sKwZgEWYll2FFWvV-2WnNA.jpg",
-  "last_processed_text": "ГПВ на 18 грудня (оновлення о 13:46).За оновленнями графіків вимкнення світла слідкуйте на сайті Суспільного.",
+  "last_processed_url": "https://cdn4.telesco.pe/file/DipoToNohoPE2vu-0Ug7IzX9HXMMafWJuIdWZTChlCVW7Rv9UpxV7JoRr8uyigrWDk-fcvGHJLCnWd7FM9TmHd9xba7MlTvKRY2yxMho0qBF-7cqo01rho-jUo_OI7WOLTRlnKU2-LeRJtoufHlkWXL1IfjYQzLJj36qnFrexntuTEkNNT6IiSOH7Vaxg_v3HD5-hjs7tVpxjGKn0PGDzGkmN0xGbqHvsHnsF0sO_f5dXQyMwR-8CFF_8d6Q4NhgpEsKmblwncW2li8wUSSCqxLVNXIXZnlR1Rwh0JQ4RqjDQXjafDfV_yau6IqfpWhk62MA01s-SbH5jjiV15s5Fg.jpg",
+  "last_processed_text": "ГПВ на 18 грудня (оновлення о 15:15).За оновленнями графіків вимкнення світла слідкуйте на сайті Суспільного.",
   "last_processed_news_url": "https://t.me/suspilnesumy/49906"
 }
