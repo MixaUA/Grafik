@@ -1,5 +1,5 @@
 {
-  "update_time": "19 грудня 10:00",
+  "update_time": "19 грудня 12:15",
   "queues": {
     "1.1": {
       "понеділок": [],
@@ -35,7 +35,7 @@
       "субота": [
         "08:00-12:00",
         "14:00-18:00",
-        "20:00-00:00"
+        "20:00-22:00"
       ],
       "неділя": []
     },
@@ -48,7 +48,7 @@
       "субота": [
         "07:00-10:00",
         "12:00-16:00",
-        "18:00-22:00"
+        "18:00-20:00"
       ],
       "неділя": []
     },
@@ -61,8 +61,7 @@
       "субота": [
         "07:00-08:00",
         "10:00-14:00",
-        "16:00-20:00",
-        "22:00-00:00"
+        "16:00-18:00"
       ],
       "неділя": []
     },
@@ -73,9 +72,8 @@
       "четвер": [],
       "п'ятниця": [],
       "субота": [
-        "02:00 - 06:00",
-        "08:00 - 12:00",
-        "14:00 - 18:00"
+        "10:00-12:00",
+        "14:00-16:00"
       ],
       "неділя": []
     },
@@ -85,7 +83,9 @@
       "середа": [],
       "четвер": [],
       "п'ятниця": [],
-      "субота": [],
+      "субота": [
+        "12:00-14:00"
+      ],
       "неділя": []
     },
     "4.2": {
@@ -94,7 +94,10 @@
       "середа": [],
       "четвер": [],
       "п'ятниця": [],
-      "субота": [],
+      "субота": [
+        "10:00-12:00",
+        "22:00-00:00"
+      ],
       "неділя": []
     },
     "5.1": {
@@ -103,7 +106,10 @@
       "середа": [],
       "четвер": [],
       "п'ятниця": [],
-      "субота": [],
+      "субота": [
+        "10:00-12:00",
+        "20:00-00:00"
+      ],
       "неділя": []
     },
     "5.2": {
@@ -112,7 +118,9 @@
       "середа": [],
       "четвер": [],
       "п'ятниця": [],
-      "субота": [],
+      "субота": [
+        "18:00-22:00"
+      ],
       "неділя": []
     },
     "6.1": {
@@ -121,7 +129,11 @@
       "середа": [],
       "четвер": [],
       "п'ятниця": [],
-      "субота": [],
+      "субота": [
+        "10:00-12:00",
+        "16:00-20:00",
+        "22:00-00:00"
+      ],
       "неділя": []
     },
     "6.2": {
@@ -130,11 +142,14 @@
       "середа": [],
       "четвер": [],
       "п'ятниця": [],
-      "субота": [],
+      "субота": [
+        "14:00-18:00",
+        "20:00-00:00"
+      ],
       "неділя": []
     }
   },
-  "last_processed_url": "https://cdn4.telesco.pe/file/gxuzGpVXrPvpUb28arI8TR2zpxpGmiH2Q7wzT1HMnIVQtaqzrMIQRjYGtuaOJLcTeNXHOLEidvR1wWF7u8qiXES2xbOP9ZY-yC4jIMKob78T9dHTN1krpkI7u47JxxtOhNVXlZcvh3YgK5WxBoLiUB5o_IJ31BcyY0gWU9lOplDOIFxuYKEw4kiDkIbtuZ5KSoBYjFHTC8PYv2GplbwX4t_G3XBiLA930XJjhrfpDTu9bUP19685bPgvRsboxcYcvKHInWP3MVQr7NeBxdLP7TIdZY2tsp7PhHUfo-av_9l2GfspYQ-QlCMa1Ltb_OVqyBuHlrNDOkBN6FcefIF-lQ.jpg",
-  "last_processed_text": "ГПВ на 19 грудня від обленерго. Оновлення станом на 9:47.За оновленнями графіків вимкнення світла слідкуйте на сайті Суспільного.",
+  "last_processed_url": "https://cdn4.telesco.pe/file/eHLFI7G-_ifeYiMGIo9NRYWW5ZBU0kpmE4GEw07GOgMRVhHRDtngpSeplKT_jxD3VaAXCRPfe7bO4wJi8lZLCE6TY8SSZncj5IPZiLL1hfGCOoRU4dcKQP7d5tkp2WPnTiUBsFMiATqzhe41Hkjv7oeS-t6zJ-jyTrbIg5m_Bt3V_Dz0jQMjrtrV2oBEfZXbTsg93fpG9QY7eBtJPZHk7CiG1nQUsDx-BZL7S4X-Gt6TXD0YEkscgmHHpop2gvfuwJLltc8d6tvMHH5011a_RlzFXYr0hNW0EhcE0JeA7m-e9v7WbGcHMiQG85iYLB4cEM4NdiGN4WejqMhQCEgDCQ.jpg",
+  "last_processed_text": "ГПВ на 19 грудня від обленерго. Оновлення станом на 12:00.За оновленнями графіків вимкнення світла слідкуйте на сайті Суспільного.",
   "last_processed_news_url": "https://t.me/suspilnesumy/49906"
 }
