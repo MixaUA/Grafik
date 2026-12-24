@@ -9,3 +9,15 @@ Thumbs.db
 # Ігнорування конфігурацій IDE
 .vscode/
 .idea/
+
+# Службові файли середовища прев'ю (не для репозиторію)
+node_modules/
+package.json
+package-lock.json
+bun.lock
+server.js
+metadata.json
+.env
+.env.example
+__pycache__/
+*.pyc

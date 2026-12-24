@@ -23,29 +23,50 @@ def get_ua_date(date_str):
     except: return date_str
 
 def check_text_keywords(text):
-    """Перевіряє наявність ключових слів з урахуванням різних закінчень (розумний пошук)"""
+    """Перевіряє важливі новини енергетики: термінові/зміни графіків, потім відсіює рутинні ГПВ, потім загальні новини"""
     if not text:
         return False
     text_lower = text.lower()
-    
-    # Ігноруємо стандартні дописи з графіками, бо вони йдуть в Блок 2
+
+    # 1. Термінові повідомлення та зміни графіків (пропускаємо, навіть якщо є слова "гпв"/"графік"/"черги")
+    urgent_patterns = [
+        r"аварійн\w*\s+відключ",
+        r"аварійн\w*\s+знеструмл",
+        r"графік\w*\s+аварійн",
+        r"\bгав\b",
+        r"\bсгав\b",
+        r"\bгоп\b",
+        r"екстрен\w*\s+відключ",
+        r"змін(?:а|и|или|ено|ився|ились|илися|юється|юються)\s+(?:у\s+|в\s+)?(?:графік|гпв)",
+        r"(?:графік\w*|гпв)\s+змін(?:ено|ився|ились|илися)",
+        r"онов(?:или|лено)\s+(?:графік|гпв)",
+        r"скас(?:ували|овано)\s+.{0,25}(?:графік|гпв)",
+        r"(?:графік\w*|гпв).{0,40}скасов",
+        r"не\s+діятим\w*\s+(?:графік|гпв)",
+        r"пошкодж\w*\s+енерг",
+        r"відсутн\w*\s+електропостач",
+        r"відсутн\w*\s+світл",
+        r"знеструмл",
+        r"обстріл.*(?:світл|енерг|підстанц|мереж|електро)",
+        r"(?:світл|енерг|підстанц|мереж|електро).*обстріл",
+    ]
+    if any(re.search(p, text_lower, re.DOTALL) for p in urgent_patterns):
+        return True
+
+    # 2. Рутинні дописи з графіками ігноруємо тут — вони йдуть в Блок 2
     if any(g_word in text_lower for g_word in ["гпв", "графік", "черги"]):
         return False
 
-    # Гнучкі шаблони для пошуку оперативних новин енергетики
-    patterns = [
+    # 3. Загальні оперативні новини енергетики
+    general_patterns = [
         r"сумиобленерго",
         r"обленерго",
-        r"аварійн.*відключ",
-        r"аварійн.*знеструмл",
-        r"пошкодж.*енерг",
-        r"відсутн.*електропостач",
-        r"відсутн.*світл",
-        r"робот.*електромереж",
-        r"укренерго"
+        r"укренерго",
+        r"робот\w*\s+(?:на\s+)?електромереж",
+        r"віднов(?:и|л|ю)\w*\s+електропостач",
+        r"віднов(?:и|л|ю)\w*\s+світл",
     ]
-    
-    return any(re.search(p, text_lower) for p in patterns)
+    return any(re.search(p, text_lower) for p in general_patterns)
 
 def extract_data_from_msg(msg):
     """Витягує текст, URL фото та URL самого повідомлення Telegram. Відео — ігнорує."""
@@ -57,7 +78,8 @@ def extract_data_from_msg(msg):
     is_video = msg.find('video') is not None or msg.find('div', class_='tgme_widget_message_video_wrap') is not None
     
     msg_url = link_area.get('href') if link_area else None
-    text = text_area.get_text().strip() if text_area else ""
+    text = text_area.get_text(separator='\n').strip() if text_area else ""
+    text = re.sub(r'\n{3,}', '\n\n', text)
     img_url = None
 
     # Завантажуємо картинку тільки якщо це не відео
@@ -91,32 +113,48 @@ def get_latest_messages():
     except Exception: return []
 
 def send_to_telegram(text, img_url=None):
-    """Відправляє текстову новину або новину з фото в телеграм канал"""
+    """Відправляє текстову новину або новину з фото в телеграм канал. Повертає True при успіху."""
     bot_token = os.environ.get('TELEGRAM_TOKEN')
     chat_id = os.environ.get('TELEGRAM_CHAT_ID')
     if not bot_token or not chat_id:
         print("⚠️ Не знайдено TELEGRAM_TOKEN або TELEGRAM_CHAT_ID в оточенні.")
-        return
+        return False
 
-    # Обов'язкове додавання джерела без переходу в самий кінець повідомлення
-    full_text = f"{text}\n\nДжерело: Суспільне Суми"
+    # Обов'язкове додавання джерела
+    suffix = "\n\nДжерело: Суспільне Суми"
+    full_text = f"{text}{suffix}"
 
     try:
-        if img_url:
-            url = f"https://api.telegram.org/bot{bot_token}/sendPhoto"
-            payload = {'chat_id': chat_id, 'caption': full_text}
-            img_data = requests.get(img_url, timeout=15).content
-            files = {'photo': ('image.jpg', img_data, 'image/jpeg')}
-            response = requests.post(url, data=payload, files=files, timeout=20)
-        else:
-            url = f"https://api.telegram.org/bot{bot_token}/sendMessage"
-            payload = {'chat_id': chat_id, 'text': full_text}
-            response = requests.post(url, json=payload, timeout=15)
+        # Telegram обмежує caption до фото 1024 символами — довгі пости шлемо текстом
+        if img_url and len(full_text) <= 1024:
+            img_resp = requests.get(img_url, timeout=15)
+            if img_resp.ok:
+                url = f"https://api.telegram.org/bot{bot_token}/sendPhoto"
+                payload = {'chat_id': chat_id, 'caption': full_text}
+                files = {'photo': ('image.jpg', img_resp.content, 'image/jpeg')}
+                response = requests.post(url, data=payload, files=files, timeout=20)
+                if response.ok:
+                    return True
+                print(f"⚠️ Telegram помилка sendPhoto: {response.status_code} — {response.text}")
+                # Резервна спроба текстом, якщо фото не пройшло
+            else:
+                print(f"⚠️ Не вдалося завантажити фото ({img_resp.status_code}), надсилаю текстом.")
+
+        if len(full_text) > 4096:
+            max_body = 4096 - len(suffix) - 3
+            full_text = f"{text[:max_body]}...{suffix}"
+
+        url = f"https://api.telegram.org/bot{bot_token}/sendMessage"
+        payload = {'chat_id': chat_id, 'text': full_text}
+        response = requests.post(url, json=payload, timeout=15)
 
         if not response.ok:
             print(f"⚠️ Telegram помилка відправки новини: {response.status_code} — {response.text}")
+            return False
+        return True
     except Exception as e:
         print(f"❌ Помилка під час відправки в Telegram: {e}")
+        return False
 
 def main():
     db_path = 'database.json'
@@ -132,11 +170,6 @@ def main():
             try: db = json.load(f)
             except: db = {}
 
-    # Захист від лімітів 429
-    retry_after = db.get("retry_after")
-    if retry_after and time.time() < retry_after:
-        return
-
     all_msgs = get_latest_messages()
     if not all_msgs:
         print("☕ Не вдалося отримати дописи з каналу.")
@@ -146,21 +179,34 @@ def main():
     # БЛОК 1: ПЕРЕВІРКА ОПЕРАТИВНИХ НОВИН (ПЕРЕПОСТ ПО КЛЮЧАХ)
     # ============================================================
     last_news_url = db.get("last_processed_news_url")
-    
-    # Шукаємо серед останніх повідомлень нове із ключовими словами
+    pending_news = []
+
     for msg in reversed(all_msgs):
-        if msg["msg_url"] and msg["msg_url"] == last_news_url:
-            break  # Дойшли до вже обробленого повідомлення, зупиняємо пошук
+        if last_news_url and msg["msg_url"] == last_news_url:
+            break  # Дійшли до вже обробленого повідомлення, зупиняємо пошук
 
         if check_text_keywords(msg["text"]):
+            pending_news.append(msg)
+
+    # Обмежуємо кількість за один запуск і відправляємо в хронологічному порядку
+    if pending_news:
+        to_send = list(reversed(pending_news[:3]))
+        for msg in to_send:
             print(f"📰 Знайдено важливу новину про енергетику! Пересилаю...")
-            send_to_telegram(msg["text"], msg["url"])
-            
-            # Оновлюємо мітку та зберігаємо в базу
-            db["last_processed_news_url"] = msg["msg_url"]
-            with open(db_path, 'w', encoding='utf-8') as f:
-                json.dump(db, f, ensure_ascii=False, indent=2)
-            break
+            if send_to_telegram(msg["text"], msg["url"]):
+                if msg["msg_url"]:
+                    db["last_processed_news_url"] = msg["msg_url"]
+                    with open(db_path, 'w', encoding='utf-8') as f:
+                        json.dump(db, f, ensure_ascii=False, indent=2)
+            else:
+                print("⚠️ Не вдалося надіслати новину — спробую наступного разу.")
+                break
+
+    # Захист від лімітів 429 (стосується лише ШІ-парсингу графіків у Блоці 2)
+    retry_after = db.get("retry_after")
+    if retry_after and time.time() < retry_after:
+        print("⏳ Пауза Gemini (429), перевірку графіків пропущено.")
+        return
 
     # ============================================================
     # БЛОК 2: СТАНДАРТНА ЛОГІКА ПОШУКУ ТА ОБРОБКИ ГРАФІКІВ (БЕЗ ЗМІН)
