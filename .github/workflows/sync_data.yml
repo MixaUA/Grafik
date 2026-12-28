@@ -84,13 +84,35 @@ jobs:
           get_schedule() {
             local day_ua=$1
             local schedule=""
-            while read -r line; do
+            while IFS= read -r line; do
               if [ "$line" != "null" ] && [ -n "$line" ]; then
-                start_h=$(echo $line | cut -d':' -f1)
-                end_h=$(echo $line | cut -d'-' -f2 | cut -d':' -f1)
-                if [ "$end_h" == "00" ]; then end_h=24; fi
-                duration=$((10#$end_h - 10#$start_h))
-                schedule="${schedule}👉 Вимкнення: ${line} (${duration} год.)%0A"
+                if [[ "$line" =~ ([0-9]{1,2}):([0-9]{2})[[:space:]]*[-–—][[:space:]]*([0-9]{1,2}):([0-9]{2}) ]]; then
+                  s_h=${BASH_REMATCH[1]}
+                  s_m=${BASH_REMATCH[2]}
+                  e_h=${BASH_REMATCH[3]}
+                  e_m=${BASH_REMATCH[4]}
+                  start_min=$((10#$s_h * 60 + 10#$s_m))
+                  end_min=$((10#$e_h * 60 + 10#$e_m))
+                  if [ "$end_min" -eq 0 ] && [ "$start_min" -gt 0 ]; then
+                    end_min=1440
+                  fi
+                  total_min=$((end_min - start_min))
+                  if [ "$total_min" -lt 0 ]; then
+                    total_min=$((total_min + 1440))
+                  fi
+                  dur_h=$((total_min / 60))
+                  dur_m=$((total_min % 60))
+                  if [ "$dur_h" -gt 0 ] && [ "$dur_m" -gt 0 ]; then
+                    duration="${dur_h} год. ${dur_m} хв."
+                  elif [ "$dur_h" -gt 0 ]; then
+                    duration="${dur_h} год."
+                  else
+                    duration="${dur_m} хв."
+                  fi
+                  schedule="${schedule}👉 Вимкнення: ${line} (${duration})%0A"
+                else
+                  schedule="${schedule}👉 Вимкнення: ${line}%0A"
+                fi
               fi
             done < <(jq -r --arg day "$day_ua" '.queues["6.2"][$day][]' database.json)
             echo "$schedule"
