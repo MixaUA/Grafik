@@ -1,5 +1,5 @@
 import json
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 import os
 import requests
 import re
@@ -17,6 +17,42 @@ WEATHER_API = (
 )
 
 SITE_URL = "https://mixaua\\.github\\.io/Mykolayivka/"
+
+# --- РЕЖИМ БОТА ---
+# "cyclic" — Ульянівська підстанція (3 доби, 06:00–06:00), "gpv" — звичайний графік із database.json (черга 6.2)
+BOT_MODE = "cyclic"
+CYCLIC_QUEUE = "П3"
+CYCLIC_ANCHOR_DATE = date(2026, 12, 28)  # День 1 (06:00–06:00)
+CYCLIC_QUEUE_INDEX = {"П1": 0, "П2": 1, "П3": 2}
+CYCLIC_LINES = {
+    "П1": "ПС «Улянівка», ПЛ-35кВ Вири + ПС «ВХП» + РП-1 + РП-2",
+    "П2": "ПС «Улянівка», ПЛ-35кВ Білопілля з відг. на Куянівку + ПС СХТ, Ворожба, Річки, Елеватор",
+    "П3": "ПС «Улянівка», ПЛ-35кВ Луциківка, ПЛ-35кВ Озерна, ПЛ-10кВ Улянівка, Курасово, Зерносховище, Терещенки, Комплекс, Супрунівка",
+}
+
+def get_cycle_index(target_date: date) -> int:
+    return (target_date - CYCLIC_ANCHOR_DATE).days % 3
+
+def get_active_cycle_day_number(now: datetime) -> int:
+    base = now.date() - timedelta(days=1) if now.hour < 6 else now.date()
+    return get_cycle_index(base) + 1
+
+def get_cyclic_day_slots(queue_name: str, target_date: date):
+    q_idx = CYCLIC_QUEUE_INDEX[queue_name]
+    prev_c = get_cycle_index(target_date - timedelta(days=1))
+    cur_c = get_cycle_index(target_date)
+    slots = []
+    if q_idx == (0 + prev_c) % 3:
+        slots.append("00:00-06:00")
+    if q_idx == (0 + cur_c) % 3:
+        slots.append("06:00-11:00")
+    if q_idx == (1 + cur_c) % 3:
+        slots.append("11:00-15:00")
+    if q_idx == (2 + cur_c) % 3:
+        slots.append("15:00-20:00")
+    if q_idx == (0 + cur_c) % 3:
+        slots.append("20:00-00:00")
+    return slots
 
 # --- КАСКАД МОДЕЛЕЙ (від основної до резервної) ---
 GEMINI_MODELS = [
@@ -167,12 +203,22 @@ def send_literature_notif(quote, event_type):
     send_telegram_message(msg)
     print("✅ Літературне повідомлення надіслано.")
 
-def send_notif(cur_time, day, start, end, diff, type, future_events):
+def send_notif(cur_time, day, start, end, diff, type, future_events, cycle_day=None):
     icon = get_time_icon(start)
     status = "увімкнуть світло\\! 💡" if type == "on" else "вимкнуть світло\\! ⚡"
     event_label = "Увімкнення" if type == "on" else "Вимкнення"
     time_info = "За графіком до кінця доби" if (type == "on" and end is None) else f"{escape_markdown_v2(format_time_display(start))} \\- {escape_markdown_v2(format_time_display(end))} \\({escape_markdown_v2(calculate_duration_from_min(start, end))}\\)"
-    
+
+    if BOT_MODE == "cyclic":
+        day_tag = f" \\(День {cycle_day}/3\\)" if cycle_day else ""
+        lines_text = escape_markdown_v2(CYCLIC_LINES.get(CYCLIC_QUEUE, ""))
+        queue_block = (
+            f"\n⚡ *Ульянівська підстанція · Черга {escape_markdown_v2(CYCLIC_QUEUE)}*{day_tag}"
+            f"\n📍 _{lines_text}_"
+        )
+    else:
+        queue_block = "\n⚡ *Черга 6\\.2*"
+
     next_list = []
     for fev in future_events:
         if fev['start'] < 2880:
@@ -181,7 +227,8 @@ def send_notif(cur_time, day, start, end, diff, type, future_events):
 
     msg = (
         f"{icon} *Увага\\! Менше ніж за {escape_markdown_v2(str(int(diff)))} хвилин {status}*\n\n"
-        f"📅 {escape_markdown_v2(day)}, {escape_markdown_v2(cur_time)}\n"
+        f"📅 {escape_markdown_v2(day)}, {escape_markdown_v2(cur_time)}"
+        f"{queue_block}\n"
         f"⏰ {event_label}: {time_info}"
         f"{next_events_block}\n\n"
         f"💡 _{escape_markdown_v2(get_legacy_tip(type))}_\n\n"
@@ -1100,9 +1147,6 @@ def run_weather_bot(now_h, now_m):
 # ============================================================
 
 def run_bot():
-    try:
-        with open('database.json', 'r', encoding='utf-8') as f: data = json.load(f)
-    except: return
     now = datetime.now()
     now_h = now.hour
     now_m = now.minute
@@ -1113,26 +1157,50 @@ def run_bot():
     days_ukr = {k: v.lower() for k, v in days_ukr_cap.items()}
     today_dow = now.weekday()
 
-    print(f"🕒 [START] {current_time_str} ({days_ukr_cap[today_dow]}) | Хвилина дня: {now_m_total}")
+    print(f"🕒 [START] {current_time_str} ({days_ukr_cap[today_dow]}) | Режим: {BOT_MODE} | Хвилина дня: {now_m_total}")
 
     all_events = []
-    for day_offset in range(2):
-        target_dow = (today_dow + day_offset) % 7
-        schedule = data.get('queues', {}).get('6.2', {}).get(days_ukr[target_dow], [])
-        for val in schedule:
-            s_str, e_str = val.split('-')
-            sh, sm = map(int, s_str.split(':')); eh, em = map(int, e_str.split(':'))
-            st = sh * 60 + sm + (day_offset * 1440)
-            et = (1440 if (eh == 0 and em == 0) or eh == 24 else eh * 60 + em) + (day_offset * 1440)
-            all_events.append({'start': st, 'end': et})
+    cycle_day = None
+    if BOT_MODE == "cyclic":
+        cycle_day = get_active_cycle_day_number(now)
+        print(f"🔁 [CYCLIC] Ульянівська підстанція · {CYCLIC_QUEUE} | День {cycle_day}/3")
+        for day_offset in range(3):
+            target_date = now.date() + timedelta(days=day_offset)
+            schedule = get_cyclic_day_slots(CYCLIC_QUEUE, target_date)
+            for val in schedule:
+                s_str, e_str = val.split('-')
+                sh, sm = map(int, s_str.strip().split(':'))
+                eh, em = map(int, e_str.strip().split(':'))
+                st = sh * 60 + sm + (day_offset * 1440)
+                et = (1440 if (eh == 0 and em == 0) or eh == 24 else eh * 60 + em) + (day_offset * 1440)
+                all_events.append({'start': st, 'end': et})
+    else:
+        try:
+            with open('database.json', 'r', encoding='utf-8') as f:
+                data = json.load(f)
+        except Exception:
+            return
+        for day_offset in range(2):
+            target_dow = (today_dow + day_offset) % 7
+            schedule = data.get('queues', {}).get('6.2', {}).get(days_ukr[target_dow], [])
+            for val in schedule:
+                s_str, e_str = val.split('-')
+                sh, sm = map(int, s_str.strip().split(':'))
+                eh, em = map(int, e_str.strip().split(':'))
+                st = sh * 60 + sm + (day_offset * 1440)
+                et = (1440 if (eh == 0 and em == 0) or eh == 24 else eh * 60 + em) + (day_offset * 1440)
+                all_events.append({'start': st, 'end': et})
 
     all_events.sort(key=lambda x: x['start'])
     merged = []
     if all_events:
         curr = all_events[0]
         for nxt in all_events[1:]:
-            if curr['end'] == nxt['start']: curr['end'] = nxt['end']
-            else: merged.append(curr); curr = nxt
+            if curr['end'] == nxt['start']:
+                curr['end'] = nxt['end']
+            else:
+                merged.append(curr)
+                curr = nxt
         merged.append(curr)
 
     print("--- Події в графіку (merged) ---")
@@ -1145,19 +1213,27 @@ def run_bot():
         if ev['start'] <= now_m_total < ev['end']:
             diff = ev['end'] - now_m_total
             if 0 < diff <= 30:
-                send_notif(current_time_str, days_ukr_cap[today_dow], ev['end'], (merged[i+1]['start'] if i+1 < len(merged) else None), diff, "on", merged[i+1:])
-                sent = True; break
+                send_notif(current_time_str, days_ukr_cap[today_dow], ev['end'], (merged[i+1]['start'] if i+1 < len(merged) else None), diff, "on", merged[i+1:], cycle_day=cycle_day)
+                sent = True
+                break
             elif 70 < diff <= 90:
                 quote = get_literature_tip("on")
-                if quote: send_literature_notif(quote, "on"); sent = True; break
+                if quote:
+                    send_literature_notif(quote, "on")
+                    sent = True
+                    break
         elif ev['start'] > now_m_total:
             diff = ev['start'] - now_m_total
             if 0 < diff <= 30:
-                send_notif(current_time_str, days_ukr_cap[today_dow], ev['start'], ev['end'], diff, "off", merged[i+1:])
-                sent = True; break
+                send_notif(current_time_str, days_ukr_cap[today_dow], ev['start'], ev['end'], diff, "off", merged[i+1:], cycle_day=cycle_day)
+                sent = True
+                break
             elif 70 < diff <= 90:
                 quote = get_literature_tip("off")
-                if quote: send_literature_notif(quote, "off"); sent = True; break
+                if quote:
+                    send_literature_notif(quote, "off")
+                    sent = True
+                    break
 
     if not sent:
         print("😴 Умов для відправки графіка зараз немає.")

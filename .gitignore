@@ -21,3 +21,4 @@ metadata.json
 .env.example
 __pycache__/
 *.pyc
+public/assets/aistudio/

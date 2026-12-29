@@ -2,6 +2,77 @@ const API_URL = "database.json";
 const WEATHER_API = "https://api.open-meteo.com/v1/forecast?latitude=50.2699&longitude=34.3961&daily=temperature_2m_max,temperature_2m_min,weathercode&hourly=weathercode&timezone=Europe/Kiev&forecast_days=2";
 const DAYS_UA = ["понеділок", "вівторок", "середа", "четвер", "п'ятниця", "субота", "неділя"];
 
+// Ульянівська підстанція — циклічний графік (3 доби, 06:00–06:00, День 1 = 28.12.2026)
+const CYCLIC_ANCHOR_UTC = Date.UTC(2026, 11, 28);
+const CYCLIC_GROUP_NAME = "Ульянівська підстанція";
+const CYCLIC_QUEUES = {
+    "П1": { idx: 0, power: "2300 кВт", lines: "ПС «Улянівка», ПЛ-35кВ Вири + ПС «ВХП» + РП-1 + РП-2" },
+    "П2": { idx: 1, power: "2000 кВт", lines: "ПС «Улянівка», ПЛ-35кВ Білопілля з відг. на Куянівку + ПС СХТ, Ворожба, Річки, Елеватор" },
+    "П3": { idx: 2, power: "2300 кВт", lines: "ПС «Улянівка», ПЛ-35кВ Луциківка, ПЛ-35кВ Озерна, ПЛ-10кВ Улянівка, Курасово, Зерносховище, Терещенки, Комплекс, Супрунівка" }
+};
+
+function isCyclicQueue(q) {
+    return Object.prototype.hasOwnProperty.call(CYCLIC_QUEUES, q);
+}
+
+function getCycleIndexForDate(y, m, d) {
+    const diffDays = Math.floor((Date.UTC(y, m - 1, d) - CYCLIC_ANCHOR_UTC) / 86400000);
+    return ((diffDays % 3) + 3) % 3;
+}
+
+function getActiveCycleDayNumber(now = new Date()) {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    if (now.getHours() < 6) d.setDate(d.getDate() - 1);
+    return getCycleIndexForDate(d.getFullYear(), d.getMonth() + 1, d.getDate()) + 1;
+}
+
+function getCyclicDaySlots(q, dayOffset, baseDate = new Date()) {
+    if (!isCyclicQueue(q)) return [];
+    const qIdx = CYCLIC_QUEUES[q].idx;
+    const curDate = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate() + dayOffset);
+    const prevDate = new Date(curDate.getFullYear(), curDate.getMonth(), curDate.getDate() - 1);
+    const prevC = getCycleIndexForDate(prevDate.getFullYear(), prevDate.getMonth() + 1, prevDate.getDate());
+    const curC = getCycleIndexForDate(curDate.getFullYear(), curDate.getMonth() + 1, curDate.getDate());
+    const slots = [];
+    if (qIdx === (0 + prevC) % 3) slots.push("00:00-06:00");
+    if (qIdx === (0 + curC) % 3) slots.push("06:00-11:00");
+    if (qIdx === (1 + curC) % 3) slots.push("11:00-15:00");
+    if (qIdx === (2 + curC) % 3) slots.push("15:00-20:00");
+    if (qIdx === (0 + curC) % 3) slots.push("20:00-00:00");
+    return slots;
+}
+
+function getScheduleForDayOffset(q, dayOffset, now = new Date()) {
+    if (isCyclicQueue(q)) return getCyclicDaySlots(q, dayOffset, now);
+    if (!db || !db.queues || !db.queues[q]) return null;
+    const todayDow = (now.getDay() + 6) % 7;
+    const targetDow = (todayDow + dayOffset) % 7;
+    return db.queues[q][DAYS_UA[targetDow]] || [];
+}
+
+function updateStatusText() {
+    const updateTimeEl = document.getElementById('update-time');
+    if (!updateTimeEl) return;
+    if (curQ && isCyclicQueue(curQ)) {
+        updateTimeEl.innerText = `День ${getActiveCycleDayNumber()} з 3 · цикл 06:00–06:00`;
+    } else if (db && db.update_time) {
+        updateTimeEl.innerText = `Оновлено: ${db.update_time}`;
+    }
+}
+
+function updateCyclicInfo() {
+    const infoEl = document.getElementById('cyclic-info');
+    if (!infoEl) return;
+    if (curQ && isCyclicQueue(curQ)) {
+        const meta = CYCLIC_QUEUES[curQ];
+        const dayNum = getActiveCycleDayNumber();
+        infoEl.innerHTML = `<b>${curQ} (${meta.power}) · День ${dayNum} з 3</b><br>${meta.lines}`;
+        infoEl.classList.remove('hidden');
+    } else {
+        infoEl.classList.add('hidden');
+    }
+}
+
 const calendarSVG = `<svg viewBox="0 0 24 24"><path d="M19 4h-1V2h-2v2H8V2H6v2H5c-1.11 0-1.99.9-1.99 2L3 20c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 16H5V9h14v11zM7 11h5v5H7z"/></svg>`;
 const clockSVG = `<svg class="loader-clock" viewBox="0 0 24 24" fill="none" stroke-width="2.5" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"><animateTransform attributeName="transform" type="rotate" from="0 12 12" to="360 12 12" dur="3s" repeatCount="indefinite"/></path></svg>`;
 const powerOffSVG = `<svg class="icon-pwr" viewBox="0 0 24 24" fill="none" stroke="#ff6b6b" stroke-width="2.5"><path d="M13 2L3 14h8l-1 8 10-12h-8l1-8z"/></svg>`;
@@ -25,6 +96,11 @@ function updateStatusDot() {
     const statusDot = document.getElementById('status-dot');
     if (!statusDot) return;
 
+    if (curQ && isCyclicQueue(curQ)) {
+        statusDot.className = 'online-dot';
+        return;
+    }
+
     const cacheTime = parseInt(localStorage.getItem('db_cache_time'));
     if (!cacheTime) {
         statusDot.className = 'offline-dot';
@@ -45,14 +121,13 @@ async function init() {
     const cachedDb = localStorage.getItem('db_cache');
     if (cachedDb) {
         db = JSON.parse(cachedDb);
-        const updateTimeEl = document.getElementById('update-time');
-        if (updateTimeEl && db.update_time) updateTimeEl.innerText = `Оновлено: ${db.update_time}`;
+        updateStatusText();
     }
 
     // 2. Логіка відображення (тепер працює в парі з твоїм новим HTML)
     if (curQ) {
-        // Якщо черга обрана, просто ставимо заголовок
-        document.getElementById('title').innerText = `Черга ${curQ}`;
+        // Якщо черга обрана, одразу показуємо її (для циклічної черги не чекаємо мережі)
+        selectQ(curQ);
     } else {
         // Якщо черги немає — показуємо сітку вибору
         document.getElementById('grid').classList.remove('hidden');
@@ -66,7 +141,7 @@ async function init() {
     await fetchData();
 
     if (curQ) {
-        selectQ(curQ); 
+        selectQ(curQ);
     }
 
     await fetchWeather();
@@ -74,13 +149,15 @@ async function init() {
     // Інтервали
     setInterval(updateFlipTimer, 1000);
     setInterval(() => {
-        if (curQ && db) {
+        if (curQ && (db || isCyclicQueue(curQ))) {
             calculateTimerData();
             render();
+            updateStatusText();
+            updateCyclicInfo();
             updateStatusDot();
         }
     }, 60000);
-    
+
     setInterval(async () => { if (curQ) await fetchData(); }, 300000);
     setInterval(() => { fetchWeather(); }, 3600000);
 }
@@ -115,8 +192,7 @@ async function fetchData() {
             localStorage.setItem('db_last_modified', lastModifiedServer);
         }
 
-        const updateTimeEl = document.getElementById('update-time');
-        if (updateTimeEl) updateTimeEl.innerText = `Оновлено: ${db.update_time}`;
+        updateStatusText();
 
         if (curQ) {
             calculateTimerData();
@@ -126,7 +202,7 @@ async function fetchData() {
     } catch (e) {
         console.log('Fetch failed, continuing with cached data.', e);
 
-        if (!db) {
+        if (!db && !(curQ && isCyclicQueue(curQ))) {
             const statusEl = document.getElementById('update-time');
             if (statusEl) statusEl.innerText = 'Помилка завантаження даних';
 
@@ -143,14 +219,12 @@ async function fetchData() {
 }
 
 function calculateTimerData() {
-    if (!db || !curQ || !db.queues || !db.queues[curQ]) return;
+    if (!curQ || (!isCyclicQueue(curQ) && (!db || !db.queues || !db.queues[curQ]))) return;
     const now = new Date();
-    const todayDow = (now.getDay() + 6) % 7;
-    const allEvents = [];
-    for (let dayOffset = 0; dayOffset <= 1; dayOffset++) {
-        const targetDow = (todayDow + dayOffset) % 7;
-        const dayName = DAYS_UA[targetDow];
-        const scheduleForDay = db.queues[curQ][dayName];
+    const rawEvents = [];
+    const maxOffset = isCyclicQueue(curQ) ? 2 : 1;
+    for (let dayOffset = 0; dayOffset <= maxOffset; dayOffset++) {
+        const scheduleForDay = getScheduleForDayOffset(curQ, dayOffset, now);
         if (!scheduleForDay || scheduleForDay.length === 0) continue;
         const slots = scheduleForDay.map(val => {
             const [s, e] = val.split('-').map(t => {
@@ -161,18 +235,23 @@ function calculateTimerData() {
         });
         let last = dayOffset * 1440;
         slots.sort((a, b) => a.start - b.start).forEach(s => {
-            if (s.start > last) allEvents.push({ start: last, end: s.start, type: 'on' });
-            allEvents.push(s);
+            if (s.start > last) rawEvents.push({ start: last, end: s.start, type: 'on' });
+            rawEvents.push(s);
             last = s.end;
         });
-        if (last < (dayOffset + 1) * 1440) allEvents.push({ start: last, end: (dayOffset + 1) * 1440, type: 'on' });
+        if (last < (dayOffset + 1) * 1440) rawEvents.push({ start: last, end: (dayOffset + 1) * 1440, type: 'on' });
+    }
+    const allEvents = [];
+    for (const ev of rawEvents) {
+        const prev = allEvents[allEvents.length - 1];
+        if (prev && prev.type === ev.type && prev.end === ev.start) {
+            prev.end = ev.end;
+        } else {
+            allEvents.push({ ...ev });
+        }
     }
     const nowM = now.getHours() * 60 + now.getMinutes();
-    let cur = allEvents.find(ev => nowM >= ev.start && nowM < ev.end);
-    if (cur && cur.end === 1440) {
-        const nextSlot = allEvents.find(ev => ev.start === 1440);
-        if (nextSlot && nextSlot.type === cur.type) { cur = { ...cur, end: nextSlot.end }; }
-    }
+    const cur = allEvents.find(ev => nowM >= ev.start && nowM < ev.end);
     timerData = cur ? { endTime: cur.end, type: cur.type } : null;
 }
 
@@ -226,17 +305,14 @@ function updateGridMarker() {
 function setDigit(id, v) { const s = document.getElementById(id); if (s) s.style.transform = `translateY(-${v * 52}px)`; }
 
 function render() {
-    if (!db || !curQ || !db.queues || !db.queues[curQ]) {
+    if (!curQ || (!isCyclicQueue(curQ) && (!db || !db.queues || !db.queues[curQ]))) {
         const cl = document.getElementById('content-list');
         if (cl) cl.innerHTML = `<div class="no-actual">Дані завантажуються...</div>`;
         return;
     }
     const now = new Date();
     const nowM = now.getHours() * 60 + now.getMinutes();
-    const todayDow = (now.getDay() + 6) % 7;
-    const targetDow = (todayDow + dayIdx) % 7;
-    const dayName = DAYS_UA[targetDow];
-    const scheduleForDay = db.queues[curQ][dayName];
+    const scheduleForDay = getScheduleForDayOffset(curQ, dayIdx, now);
     const elT = document.getElementById('weatherToday'), elTom = document.getElementById('weatherTomorrow');
     if (weatherData && elT && elTom) {
         elT.innerHTML = `${getWeatherIcon(weatherData.today.code)} <span class="temp-range">${fmtTemp(weatherData.today.max)} / ${fmtTemp(weatherData.today.min)}</span>`;
@@ -325,15 +401,24 @@ function getWeatherIcon(code) {
 
 function renderGrid() {
     const g = document.getElementById('grid');
-    if (g) g.innerHTML = ["1.1", "1.2", "2.1", "2.2", "3.1", "3.2", "4.1", "4.2", "5.1", "5.2", "6.1", "6.2"]
+    if (!g) return;
+    const gpvButtons = ["1.1", "1.2", "2.1", "2.2", "3.1", "3.2", "4.1", "4.2", "5.1", "5.2", "6.1", "6.2"]
         .map(q => `<button class="btn-q" onclick="selectQ('${q}')">${q}</button>`).join('');
+    const cyclicButtons = Object.keys(CYCLIC_QUEUES)
+        .map(q => `<button class="btn-q btn-q-cyclic" onclick="selectQ('${q}')">${q}</button>`).join('');
+    const cyclicLegend = Object.entries(CYCLIC_QUEUES)
+        .map(([q, meta]) => `<div class="cyclic-legend-item"><b>${q} (${meta.power}):</b> ${meta.lines}</div>`).join('');
+    g.innerHTML = `<div class="queue-section-title">ГПВ (1.1–6.2)</div>${gpvButtons}<div class="queue-section-title">${CYCLIC_GROUP_NAME}</div><div class="queue-grid-cyclic">${cyclicButtons}</div><div class="cyclic-legend">${cyclicLegend}</div>`;
 }
 
 function selectQ(q) {
     curQ = q; localStorage.setItem('selectedQueue', q);
     document.getElementById('grid').classList.add('hidden');
     document.getElementById('box').classList.remove('hidden');
-    document.getElementById('title').innerText = `Черга ${q}`;
+    document.getElementById('title').innerText = isCyclicQueue(q) ? `${CYCLIC_GROUP_NAME} · ${q}` : `Черга ${q}`;
+    updateStatusText();
+    updateStatusDot();
+    updateCyclicInfo();
     calculateTimerData(); render();
 }
 
@@ -404,9 +489,11 @@ function showCustomAlert(cb) {
 function openGoogleCalendar(slot, isToday, type) {
     const [sT, eT] = slot.split('-');
     const d = new Date(); if (!isToday) d.setDate(d.getDate() + 1);
-    const iso = (t) => { const [h, m] = t.split(':').map(Number); const date = new Date(d); date.setHours(h, m, 0, 0); return date.toISOString().replace(/-|:|\.\d\d\d/g, ""); };
-    const title = `Черга ${curQ}: ${type === 'off' ? 'Відключення' : 'Включення'} (${sT}-${eT})`;
-    window.open(`https://www.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(title)}&dates=${iso(sT)}/${iso(eT)}&sf=true&output=xml`, '_blank');
+    const iso = (t, nextDay = false) => { const [h, m] = t.split(':').map(Number); const date = new Date(d); if (nextDay) date.setDate(date.getDate() + 1); date.setHours(h, m, 0, 0); return date.toISOString().replace(/-|:|\.\d\d\d/g, ""); };
+    const endNextDay = eT === '00:00' && sT !== '00:00';
+    const titlePrefix = isCyclicQueue(curQ) ? `${CYCLIC_GROUP_NAME} (${curQ})` : `Черга ${curQ}`;
+    const title = `${titlePrefix}: ${type === 'off' ? 'Відключення' : 'Включення'} (${sT}-${eT})`;
+    window.open(`https://www.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(title)}&dates=${iso(sT)}/${iso(eT, endNextDay)}&sf=true&output=xml`, '_blank');
 }
 
 function registerSW() {
