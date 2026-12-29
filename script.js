@@ -51,11 +51,14 @@ function getScheduleForDayOffset(q, dayOffset, now = new Date()) {
 }
 
 function updateStatusText() {
+    const statusEl = document.getElementById('status');
     const updateTimeEl = document.getElementById('update-time');
-    if (!updateTimeEl) return;
     if (curQ && isCyclicQueue(curQ)) {
-        updateTimeEl.innerText = `День ${getActiveCycleDayNumber()} з 3 · цикл 06:00–06:00`;
-    } else if (db && db.update_time) {
+        if (statusEl) statusEl.classList.add('hidden');
+        return;
+    }
+    if (statusEl) statusEl.classList.remove('hidden');
+    if (updateTimeEl && db && db.update_time) {
         updateTimeEl.innerText = `Оновлено: ${db.update_time}`;
     }
 }
@@ -417,7 +420,7 @@ function selectQ(q) {
     curQ = q; localStorage.setItem('selectedQueue', q);
     document.getElementById('grid').classList.add('hidden');
     document.getElementById('box').classList.remove('hidden');
-    document.getElementById('title').innerText = isCyclicQueue(q) ? `${CYCLIC_GROUP_NAME} · ${q}` : `Черга ${q}`;
+    document.getElementById('title').innerText = isCyclicQueue(q) ? CYCLIC_GROUP_NAME : `Черга ${q}`;
     updateStatusText();
     updateStatusDot();
     updateCyclicInfo();

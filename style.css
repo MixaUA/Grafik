@@ -294,7 +294,55 @@ h1 {
     font-size: 0.85rem;
     color: #666;
     line-height: 1.5;
-    padding: 0 10px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: #fafafa;
+    overflow: hidden;
+}
+
+.wiki-summary {
+    list-style: none;
+    cursor: pointer;
+    padding: 14px 16px;
+    font-size: 0.95rem;
+    color: var(--main);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    user-select: none;
+}
+
+.wiki-summary::-webkit-details-marker {
+    display: none;
+}
+
+.wiki-summary::after {
+    content: '';
+    width: 8px;
+    height: 8px;
+    border-right: 2px solid var(--main);
+    border-bottom: 2px solid var(--main);
+    transform: rotate(45deg);
+    transition: transform 0.2s ease;
+    margin-top: -3px;
+}
+
+.wiki-box[open] .wiki-summary::after {
+    transform: rotate(-135deg);
+    margin-top: 3px;
+}
+
+.wiki-content {
+    padding: 0 16px 14px 16px;
+    border-top: 1px solid var(--line);
+}
+
+.wiki-content p:first-child {
+    margin-top: 12px;
+}
+
+.wiki-content p:last-child {
+    margin-bottom: 0;
 }
 
 .wiki-box b {

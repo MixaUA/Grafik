@@ -16,7 +16,7 @@ WEATHER_API = (
     "&timezone=Europe%2FKiev&forecast_days=3"
 )
 
-SITE_URL = "https://mixaua\\.github\\.io/Mykolayivka/"
+SITE_URL = "https://mixaua\\.github\\.io/Grafik"
 
 # --- РЕЖИМ БОТА ---
 # "cyclic" — Ульянівська підстанція (3 доби, 06:00–06:00), "gpv" — звичайний графік із database.json (черга 6.2)
@@ -232,7 +232,7 @@ def send_notif(cur_time, day, start, end, diff, type, future_events, cycle_day=N
         f"⏰ {event_label}: {time_info}"
         f"{next_events_block}\n\n"
         f"💡 _{escape_markdown_v2(get_legacy_tip(type))}_\n\n"
-        f"📊 *Графік:* https://mixaua\\.github\\.io/Mykolayivka/"
+        f"📊 *Графік:* https://mixaua\\.github\\.io/Grafik"
     )
     send_telegram_message(msg)
     print(f"✅ Технічне повідомлення ({event_label}) надіслано.")
@@ -1012,7 +1012,7 @@ def send_weather_today(weather_data):
         f"📅 {date_tmrw_ua} — {escape_markdown_v2('завтра')}\n\n",
         f"{tmrw_compact}\n\n",
         f"_{escape_markdown_v2(tmrw_summary)}_\n\n",
-        f"📊 *Сайт:* https://mixaua\\.github\\.io/Mykolayivka/",
+        f"📊 *Сайт:* https://mixaua\\.github\\.io/Grafik",
     ]
 
     send_telegram_message("".join(lines))
@@ -1098,7 +1098,7 @@ def send_weather_tomorrow(weather_data):
         f"📅 {date_tmrw_ua} — {escape_markdown_v2('завтра')}\n\n",
         f"{compact_block}\n\n",
         f"_{escape_markdown_v2(final_summary)}_\n\n",
-        f"📊 *Сайт:* https://mixaua\\.github\\.io/Mykolayivka/",
+        f"📊 *Сайт:* https://mixaua\\.github\\.io/Grafik",
     ]
 
     send_telegram_message("".join(lines))
