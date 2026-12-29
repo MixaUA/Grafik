@@ -503,8 +503,8 @@ function registerSW() {
     let refreshing = false;
     navigator.serviceWorker.addEventListener('controllerchange', () => {
         if (!refreshing) {
-            window.location.reload();
             refreshing = true;
+            window.location.reload();
         }
     });
 
@@ -516,22 +516,32 @@ function registerSW() {
 
         reg.addEventListener('updatefound', () => {
             const w = reg.installing;
+            if (!w) return;
             w.addEventListener('statechange', () => {
                 if (w.state === 'installed' && navigator.serviceWorker.controller) {
                     showUpdateBar(w);
                 }
             });
         });
+
+        // Перевіряємо оновлення при поверненні у згорнуту PWA та раз на 10 хв
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') reg.update().catch(() => {});
+        });
+        setInterval(() => { reg.update().catch(() => {}); }, 600000);
+        reg.update().catch(() => {});
     });
 }
 
 function showUpdateBar(w) {
+    if (document.querySelector('.update-bar')) return;
     const bar = document.createElement('div'); bar.className = 'update-bar';
     bar.innerHTML = `<span>Доступна нова версія!</span><button id="update-button">Оновити</button>`;
     document.body.appendChild(bar);
     document.getElementById('update-button').onclick = () => {
+        localStorage.removeItem('weatherCache');
         w.postMessage({ action: 'skipWaiting' });
-        setTimeout(() => { localStorage.removeItem('weatherCache'); window.location.reload(true); }, 500);
+        setTimeout(() => { window.location.reload(); }, 3000);
     };
 }
 
