@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mykolaivka-app-cache-v0.7';
+const CACHE_NAME = 'mykolaivka-app-cache-v0.8';
 const API_CACHE_NAME = 'mykolaivka-api-cache-v2';
 
 const urlsToCache = [

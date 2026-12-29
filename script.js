@@ -137,11 +137,13 @@ async function init() {
 
     updateStatusDot();
 
-    // 3. Перевірка оновлень на GitHub (HEAD-запит)
-    await fetchData();
+    // 3. Перевірка оновлень на GitHub (HEAD-запит) — лише для ГПВ (1.1–6.2), циклічним П1–П3 не потрібно
+    if (!(curQ && isCyclicQueue(curQ))) {
+        await fetchData();
 
-    if (curQ) {
-        selectQ(curQ);
+        if (curQ) {
+            selectQ(curQ);
+        }
     }
 
     await fetchWeather();
@@ -158,7 +160,7 @@ async function init() {
         }
     }, 60000);
 
-    setInterval(async () => { if (curQ) await fetchData(); }, 300000);
+    setInterval(async () => { if (curQ && !isCyclicQueue(curQ)) await fetchData(); }, 300000);
     setInterval(() => { fetchWeather(); }, 3600000);
 }
 
