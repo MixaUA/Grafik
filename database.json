@@ -158,8 +158,16 @@
   },
   "last_processed_url": "https://cdn4.telesco.pe/file/chVHpQm-52VlJ203_0ahTX8kGvMGFun3HVDre8eM384hfksA2fcDi7jPHSuVDTgp8Xl7YecBXETV35I6xB3Dml7EXId4Itr-e_fuW1EB9HSFftktyLa4lYv-55Q9TsB9DtVYGJrkOVusoVU-IBQpFxs25rUJFKF_SOORol4Pw0sim6BEQUl4qUlnYOKNh3yNp4quiZrtv9kWIev4MtEMkY7-Jy-k8-kpLqbgqsNhrQFg0mefUxEKx8a4iBp1V0DVVNwcGpfY7z0H0wGxb8RQ0Ac7tH8W_cvvEKkElYH9BgBvYJ1jvikIcP_7Wa-RHMXlVxX7VxaXtYbuz4k-aiOHaw.jpg",
   "last_processed_text": "ГПВ на 30 грудня (оновлення 09:12).\nЗа оновленнями графіків вимкнення світла слідкуйте на \nсайті Суспільного\n.",
-  "last_processed_news_url": "https://t.me/suspilnesumy/50106",
+  "last_processed_news_url": "https://t.me/suspilnesumy/50123",
   "gav_active": true,
   "gav_active_until": 1798729066,
-  "gav_updated_at": "30.12 16:57"
+  "gav_updated_at": "30.12 16:57",
+  "sent_news_history": [
+    {
+      "id": 50123,
+      "fp": "c29c38a034690a32",
+      "text": "на сумщині масштабне знеструмлення ат сумиобленерго",
+      "ts": 1798644642
+    }
+  ]
 }
