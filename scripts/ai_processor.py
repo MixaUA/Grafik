@@ -3,6 +3,8 @@ import json
 import requests
 import re
 import time
+import hashlib
+import difflib
 from google import genai
 from google.genai import types
 from bs4 import BeautifulSoup
@@ -11,6 +13,9 @@ from zoneinfo import ZoneInfo
 
 # Конфігурація моделі та часового поясу
 MODEL_NAME = 'gemini-2.5-flash' 
+GAV_TTL_SECONDS = 24 * 3600
+MAX_NEWS_HISTORY = 20
+NEWS_SIMILARITY_THRESHOLD = 0.80
 kyiv_tz = ZoneInfo("Europe/Kiev")
 client = genai.Client(api_key=os.getenv('GEMINI_API_KEY'))
 
@@ -68,18 +73,149 @@ def check_text_keywords(text):
     ]
     return any(re.search(p, text_lower) for p in general_patterns)
 
+def extract_post_id(msg_url):
+    """Витягує числовий ID допису з URL виду https://t.me/suspilnesumy/50106."""
+    if not msg_url:
+        return None
+    m = re.search(r'/(\d+)(?:\?.*)?$', str(msg_url))
+    return int(m.group(1)) if m else None
+
+def normalize_news_text(text):
+    """Нормалізує текст новини для антидублювання (прибирає лінки, підписи, пунктуацію)."""
+    if not text:
+        return ""
+    s = text.lower()
+    s = re.sub(r'https?://\S+', ' ', s)
+    s = re.sub(r'джерело:\s*суспільне\s+суми', ' ', s)
+    s = re.sub(r'підписуйтесь\s+на\s+\S+', ' ', s)
+    s = re.sub(r'[^\w\s]', ' ', s, flags=re.UNICODE)
+    s = re.sub(r'\s+', ' ', s).strip()
+    return s
+
+def news_fingerprint(norm_text):
+    return hashlib.sha1(norm_text.encode('utf-8')).hexdigest()[:16]
+
+def is_duplicate_news(text, history, post_id=None):
+    """Перевіряє, чи схожа новина вже надсилалась раніше (за ID, хешем, схожістю або включенням цитати)."""
+    norm = normalize_news_text(text)
+    if not norm:
+        return True
+    fp = news_fingerprint(norm)
+    now_ts = time.time()
+    for item in history or []:
+        if post_id is not None and item.get("id") == post_id:
+            return True
+        if item.get("ts") and (now_ts - item["ts"]) > 7 * 86400:
+            continue
+        if item.get("fp") == fp:
+            return True
+        prev = item.get("text", "")
+        if not prev:
+            continue
+        if len(norm) >= 25 and len(prev) >= 25:
+            if difflib.SequenceMatcher(None, norm[:400], prev[:400]).ratio() >= NEWS_SIMILARITY_THRESHOLD:
+                return True
+        shorter, longer = (norm, prev) if len(norm) <= len(prev) else (prev, norm)
+        if len(shorter) >= 60 and shorter in longer:
+            return True
+    return False
+
+def record_sent_news(db, text, post_id=None):
+    """Зберігає нормалізований відбиток надісланої новини в історію (до MAX_NEWS_HISTORY записів)."""
+    norm = normalize_news_text(text)
+    if not norm:
+        return
+    history = list(db.get("sent_news_history", []))
+    history.append({
+        "id": post_id,
+        "fp": news_fingerprint(norm),
+        "text": norm[:400],
+        "ts": int(time.time()),
+    })
+    db["sent_news_history"] = history[-MAX_NEWS_HISTORY:]
+
+def detect_gav_signal(text):
+    """Визначає, чи новина запроваджує ('set') або скасовує ('clear') ГАВ/аварійні обмеження."""
+    if not text:
+        return None
+    t = text.lower()
+    clear_patterns = [
+        r"скас(?:увал\w*|ован\w*)\s+.{0,35}(?:\bгав\b|\bсгав\b|\bгоп\b|аварійн|екстрен)",
+        r"(?:\bгав\b|\bсгав\b|\bгоп\b|аварійн\w*\s+(?:відключ|обмеж|графік)).{0,35}(?:скасов|відмін|заверш)",
+        r"відмін(?:ил\w*|ен\w*)\s+.{0,35}(?:\bгав\b|\bсгав\b|\bгоп\b|аварійн|екстрен)",
+        r"відбій\s+(?:\bгав\b|\bсгав\b|аварійн)",
+        r"повернул\w*\s+(?:до\s+)?гпв",
+        r"ді\w*\s+лише\s+гпв",
+        r"віднов(?:и|л|ю)\w*\s+(?:електропостач|світл)",
+        r"(?:електропостач|світл)\w*.{0,25}віднов(?:и|л|ен)",
+    ]
+    if any(re.search(p, t, re.DOTALL) for p in clear_patterns):
+        return "clear"
+
+    set_patterns = [
+        r"\bгав\b",
+        r"\bсгав\b",
+        r"\bгоп\b",
+        r"графік\w*\s+аварійн",
+        r"аварійн\w*\s+(?:відключ|знеструмл)",
+        r"екстрен\w*\s+(?:відключ|знеструмл)",
+        r"спец\w*\s+графік\w*\s+аварійн",
+    ]
+    if any(re.search(p, t, re.DOTALL) for p in set_patterns):
+        return "set"
+    return None
+
+def apply_gav_signal(db, signal, kyiv_now, reason="", cleared_by=""):
+    """Оновлює прапорець ГАВ у database.json (TTL 24 год або скидання за тригером)."""
+    changed = False
+    if signal == "set":
+        db["gav_active"] = True
+        db["gav_active_until"] = int(time.time() + GAV_TTL_SECONDS)
+        db["gav_updated_at"] = kyiv_now.strftime("%d.%m %H:%M")
+        if reason:
+            db["gav_reason"] = re.sub(r'\s+', ' ', reason).strip()[:160]
+        changed = True
+        print("🚨 Піднято прапорець ГАВ (TTL 24 год).")
+    elif signal == "clear":
+        if db.get("gav_active") or db.get("gav_active_until"):
+            changed = True
+        db.pop("gav_active", None)
+        db.pop("gav_active_until", None)
+        db.pop("gav_reason", None)
+        db["gav_cleared_at"] = kyiv_now.strftime("%d.%m %H:%M")
+        if cleared_by:
+            db["gav_cleared_by"] = cleared_by
+        print("✅ Прапорець ГАВ скинуто.")
+    return changed
+
 def extract_data_from_msg(msg):
-    """Витягує текст, URL фото та URL самого повідомлення Telegram. Відео — ігнорує."""
-    text_area = msg.find('div', class_='tgme_widget_message_text')
-    photo_wrap = msg.find('a', class_='tgme_widget_message_photo_wrap')
+    """Витягує власний текст (без reply-цитат), URL фото та URL повідомлення Telegram. Відео — ігнорує."""
+    raw_text_area = None
+    for candidate in msg.find_all('div', class_='tgme_widget_message_text'):
+        if candidate.find_parent(class_='tgme_widget_message_reply') is None:
+            raw_text_area = candidate
+            break
+
+    photo_wrap = None
+    for candidate in msg.find_all('a', class_='tgme_widget_message_photo_wrap'):
+        if candidate.find_parent(class_='tgme_widget_message_reply') is None:
+            photo_wrap = candidate
+            break
+
     link_area = msg.find('a', class_='tgme_widget_message_date')
     
     # ПЕРЕВІРКА НА ВІДЕО: якщо всередині повідомлення є відео, медіа не чіпаємо
     is_video = msg.find('video') is not None or msg.find('div', class_='tgme_widget_message_video_wrap') is not None
     
     msg_url = link_area.get('href') if link_area else None
-    text = text_area.get_text(separator='\n').strip() if text_area else ""
-    text = re.sub(r'\n{3,}', '\n\n', text)
+    text = ""
+    if raw_text_area is not None:
+        # Працюємо з копією HTML-вузла та вирізаємо цитати/відповіді на старі дописи
+        text_clone = BeautifulSoup(str(raw_text_area), 'html.parser')
+        for quoted in text_clone.select('.tgme_widget_message_reply, blockquote, q'):
+            quoted.decompose()
+        text = text_clone.get_text(separator='\n').strip()
+        text = re.sub(r'\n{3,}', '\n\n', text)
     img_url = None
 
     # Завантажуємо картинку тільки якщо це не відео
@@ -90,7 +226,7 @@ def extract_data_from_msg(msg):
             img_url = match.group(1)
             if img_url.startswith('//'): img_url = 'https:' + img_url
 
-    return {"url": img_url, "text": text, "msg_url": msg_url}
+    return {"url": img_url, "text": text, "msg_url": msg_url, "post_id": extract_post_id(msg_url)}
 
 def get_latest_messages():
     """Збирає останні повідомлення з каналу для аналізу новин та графіків"""
@@ -175,17 +311,32 @@ def main():
         print("☕ Не вдалося отримати дописи з каналу.")
         return
 
+    # Автоочищення простроченого прапорця ГАВ (TTL 24 год)
+    gav_until = db.get("gav_active_until")
+    if gav_until and time.time() >= gav_until:
+        if apply_gav_signal(db, "clear", kyiv_now, cleared_by="ttl_expired"):
+            with open(db_path, 'w', encoding='utf-8') as f:
+                json.dump(db, f, ensure_ascii=False, indent=2)
+
     # ============================================================
     # БЛОК 1: ПЕРЕВІРКА ОПЕРАТИВНИХ НОВИН (ПЕРЕПОСТ ПО КЛЮЧАХ)
     # ============================================================
     last_news_url = db.get("last_processed_news_url")
+    last_news_id = extract_post_id(last_news_url)
+    sent_history = db.get("sent_news_history", [])
     pending_news = []
 
     for msg in reversed(all_msgs):
+        msg_id = msg.get("post_id")
         if last_news_url and msg["msg_url"] == last_news_url:
             break  # Дійшли до вже обробленого повідомлення, зупиняємо пошук
+        if last_news_id is not None and msg_id is not None and msg_id <= last_news_id:
+            break  # Не повертаємося до старіших постів
 
         if check_text_keywords(msg["text"]):
+            if is_duplicate_news(msg["text"], sent_history, post_id=msg_id):
+                print(f"⏭️ Пропущено дубль новини (ID {msg_id}).")
+                continue
             pending_news.append(msg)
 
     # Обмежуємо кількість за один запуск і відправляємо в хронологічному порядку
@@ -194,10 +345,15 @@ def main():
         for msg in to_send:
             print(f"📰 Знайдено важливу новину про енергетику! Пересилаю...")
             if send_to_telegram(msg["text"], msg["url"]):
+                record_sent_news(db, msg["text"], post_id=msg.get("post_id"))
+                sent_history = db.get("sent_news_history", [])
+                gav_signal = detect_gav_signal(msg["text"])
+                if gav_signal:
+                    apply_gav_signal(db, gav_signal, kyiv_now, reason=msg["text"], cleared_by="news")
                 if msg["msg_url"]:
                     db["last_processed_news_url"] = msg["msg_url"]
-                    with open(db_path, 'w', encoding='utf-8') as f:
-                        json.dump(db, f, ensure_ascii=False, indent=2)
+                with open(db_path, 'w', encoding='utf-8') as f:
+                    json.dump(db, f, ensure_ascii=False, indent=2)
             else:
                 print("⚠️ Не вдалося надіслати новину — спробую наступного разу.")
                 break
@@ -267,6 +423,8 @@ def main():
             db["queues"] = new_queues
             db["last_processed_url"] = msg_data["url"]
             db["last_processed_text"] = msg_data["text"]
+            # Новий розпарсений графік скидає прапорець ГАВ
+            apply_gav_signal(db, "clear", kyiv_now, cleared_by="new_schedule")
 
             with open(db_path, 'w', encoding='utf-8') as f:
                 json.dump(db, f, ensure_ascii=False, indent=2)

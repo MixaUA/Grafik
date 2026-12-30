@@ -193,6 +193,29 @@ def send_telegram_photo(png_bytes, caption=None, button_text=None, button_url=No
         return False
     return True
 
+OBL_GAV_QUEUE_NOTE = "Черга за графіками аварійних відключень не співпадає з чергою при погодинних, зверніть на це увагу!"
+OBL_GAV_TIME_NOTE = "При ГАВ немає визначеного часу відновлення розподілу електроенергії, бо це аварійна ситуація."
+DISCLAIMER_TEXT = OBL_GAV_TIME_NOTE
+
+def get_gav_status():
+    """Читає прапорець ГАВ із database.json (read-only). Повертає active=True лише поки не минув TTL."""
+    db_path = 'database.json'
+    try:
+        if not os.path.exists(db_path):
+            return {"active": False, "until": None, "updated_at": ""}
+        with open(db_path, 'r', encoding='utf-8') as f:
+            db = json.load(f)
+        until = db.get("gav_active_until")
+        if db.get("gav_active") and isinstance(until, (int, float)) and time.time() < until:
+            return {
+                "active": True,
+                "until": until,
+                "updated_at": str(db.get("gav_updated_at") or "").strip(),
+            }
+    except Exception as e:
+        print(f"⚠️ Не вдалося прочитати статус ГАВ: {e}")
+    return {"active": False, "until": None, "updated_at": ""}
+
 def send_literature_notif(quote, event_type, event_time=None, diff=None):
     on_greetings = [
         "Тихо зазирнув у ваші плани... Світло вже на підході! Поки воно ще в дорозі, пропоную хвилинку для роздумів. Не сумуйте, скоро буде трішки світліше!",
@@ -218,6 +241,7 @@ def send_literature_notif(quote, event_type, event_time=None, diff=None):
         "Зайшов перевірити стан справ — так, вимкнення на підході. Але це не привід сумувати! Ось вам дещо для натхнення перед темрявою. Повернусь ближче до події!",
         "Вітаю! Переглянув розклад і бачу, що скоро світло піде відпочивати. Поки воно ще з нами, тримайте літературну паузу від мене. До зустрічі перед відключенням!"
     ]
+    gav = get_gav_status()
     title = "💡 *Передчуття світла\\.\\.\\.*" if event_type == "on" else "🌙 *Роздуми при свічках\\.\\.\\.*"
     greeting = random.choice(on_greetings if event_type == "on" else off_greetings)
     time_line = ""
@@ -226,14 +250,19 @@ def send_literature_notif(quote, event_type, event_time=None, diff=None):
         ev_time_str = escape_markdown_v2(format_time_display(event_time))
         remain_str = escape_markdown_v2(calculate_duration_from_min(0, diff))
         time_line = f"\n⏰ *{ev_label} о {ev_time_str}* \\(через {remain_str}\\)"
+    gav_line = ""
+    if gav["active"]:
+        gav_line = f"\n\n⚠️ *Діють аварійні відключення \\(ГАВ\\)\\.*\n{escape_markdown_v2(OBL_GAV_QUEUE_NOTE)}"
+    disclaimer_line = f"\n\nℹ️ _{escape_markdown_v2(DISCLAIMER_TEXT)}_"
     msg = (
-        f"{title}{time_line}\n\n"
+        f"{title}{time_line}{gav_line}\n\n"
         f"🤖 _{escape_markdown_v2(greeting)}_\n\n"
         f"📖 *«{escape_markdown_v2(quote.get('text', ''))}»*\n\n"
         f"👤 *{escape_markdown_v2(quote.get('author', ''))}*\n"
         f"{escape_markdown_v2(quote.get('about_author', ''))}\n\n"
         f"📚 *Про текст:* {escape_markdown_v2(quote.get('about_text', ''))}\n\n"
         f"✍️ _Підготував: {escape_markdown_v2(quote.get('prepared_by', ''))}_"
+        f"{disclaimer_line}"
     )
     send_telegram_message(msg)
     print("✅ Літературне повідомлення надіслано.")
@@ -260,50 +289,327 @@ def _format_interval_ua(s_min, e_min, short_same_day=False):
 
     return f"{base} ({dur})"
 
+def _wrap_text_lines(draw, text, font, max_w, scale):
+    words = text.split()
+    if not words:
+        return []
+    lines = []
+    cur = words[0]
+    for w in words[1:]:
+        trial = f"{cur} {w}"
+        bb = draw.textbbox((0, 0), trial, font=font)
+        if (bb[2] - bb[0]) / scale <= max_w:
+            cur = trial
+        else:
+            lines.append(cur)
+            cur = w
+    lines.append(cur)
+    return lines
+
+def render_event_reminder_card(
+    event_type,
+    mins,
+    event_time_str,
+    substation_name,
+    queue_name,
+    main_label,
+    main_interval_text,
+    next_label,
+    next_interval_text,
+    duration_ratio,
+    site_display,
+    gav_status=None,
+) -> bytes:
+    """Генерує компактну JPEG-картку нагадування (~20 хв до події) у стилі ранкової картки П3."""
+    from PIL import Image, ImageDraw
+
+    W = 920
+    PAD_OUTER = 28
+    CARD_PAD_X = 42
+    CARD_PAD_TOP = 38
+    CARD_PAD_BOTTOM = 38
+    CONTENT_W = W - 2 * PAD_OUTER - 2 * CARD_PAD_X
+    CX0 = PAD_OUTER + CARD_PAD_X
+    CX1 = W - PAD_OUTER - CARD_PAD_X
+
+    gav_active = bool(gav_status and gav_status.get("active"))
+
+    BG_OUTER = "#F2F4F7"
+    BG_CARD = "#FFFFFF"
+    BORDER_CARD = "#E2E5EA"
+    BG_SUB = "#F2F4F7"
+    TEXT_DARK = "#14171A"
+    TEXT_SEC = "#4B5563"
+    TEXT_MUTED = "#6B7280"
+    GREEN_SOLID = "#169E60"
+    GREEN_PILL_BG = "#DCF3E5"
+    GREEN_PILL_TEXT = "#117A48"
+    RED_SOLID = "#DC4C4C"
+    RED_PILL_BG = "#FBE3E3"
+    RED_PILL_TEXT = "#B53030"
+    AMBER_BG = "#FEF3C7"
+    AMBER_BORDER = "#F59E0B"
+    AMBER_TEXT = "#92400E"
+    BOLT_COLOR = "#E5A11A"
+
+    accent_solid = GREEN_SOLID if event_type == "on" else RED_SOLID
+    accent_bg = GREEN_PILL_BG if event_type == "on" else RED_PILL_BG
+    accent_fg = GREEN_PILL_TEXT if event_type == "on" else RED_PILL_TEXT
+    badge_text = "Увімкнення" if event_type == "on" else "Вимкнення"
+    next_color = RED_SOLID if event_type == "on" else GREEN_SOLID
+
+    S = 2
+    def sc(v):
+        return int(round(v * S))
+
+    fe = _load_card_font(sc(25), bold=True)
+    fb = _load_card_font(sc(22), bold=True)
+    fd = _load_card_font(sc(48), bold=True)
+    fs = _load_card_font(sc(27), bold=True)
+    fmain = _load_card_font(sc(30), bold=True)
+    fsub = _load_card_font(sc(25), bold=False)
+    fwarn_t = _load_card_font(sc(24), bold=True)
+    fwarn_b = _load_card_font(sc(21), bold=False)
+    fdisc = _load_card_font(sc(21), bold=False)
+    flu = _load_card_font(sc(25), bold=False)
+
+    # Попередній розрахунок висоти з урахуванням переносу рядків
+    tmp_img = Image.new("RGB", (W * S, 100), BG_OUTER)
+    tmp_draw = ImageDraw.Draw(tmp_img)
+    disc_lines = _wrap_text_lines(tmp_draw, DISCLAIMER_TEXT, fdisc, CONTENT_W - 44, S)
+    disc_h = 28 + len(disc_lines) * 30
+
+    gav_body_text = OBL_GAV_QUEUE_NOTE
+    gav_body_lines = _wrap_text_lines(tmp_draw, gav_body_text, fwarn_b, CONTENT_W - 48, S) if gav_active else []
+    gav_box_h = (52 + len(gav_body_lines) * 28 + 14) if gav_active else 0
+    gav_gap = 20 if gav_active else 0
+    has_next = bool(next_interval_text)
+    next_h = 62 if has_next else 0
+    next_gap = 18 if has_next else 0
+    sub_box_h = 166
+    link_h = 68
+
+    total_h = (
+        PAD_OUTER
+        + CARD_PAD_TOP
+        + 44   # header
+        + 26
+        + 60   # big time headline
+        + 10
+        + 36   # substation + queue line
+        + 24
+        + gav_box_h + gav_gap
+        + sub_box_h
+        + 20
+        + next_h + next_gap
+        + disc_h
+        + 24
+        + link_h
+        + CARD_PAD_BOTTOM
+        + PAD_OUTER
+    )
+
+    img = Image.new("RGB", (W * S, total_h * S), BG_OUTER)
+    draw = ImageDraw.Draw(img)
+
+    draw.rounded_rectangle(
+        [sc(PAD_OUTER), sc(PAD_OUTER), sc(W - PAD_OUTER), sc(total_h - PAD_OUTER)],
+        radius=sc(32), fill=BG_CARD, outline=BORDER_CARD, width=sc(2)
+    )
+
+    y = PAD_OUTER + CARD_PAD_TOP
+
+    # 1. Шапка
+    _draw_bolt_icon(draw, sc(CX0), sc(y + 4), sc(30), BOLT_COLOR)
+    draw.text((sc(CX0 + 38), sc(y + 20)), f"ЧЕРЕЗ {mins} ХВ", font=fe, fill="#2A2F36", anchor="lm")
+
+    bb = draw.textbbox((0, 0), badge_text, font=fb)
+    bw = (bb[2] - bb[0]) / S + 34
+    bh = 40
+    draw.rounded_rectangle(
+        [sc(CX1 - bw), sc(y + 1), sc(CX1), sc(y + 1 + bh)],
+        radius=sc(bh / 2), fill=accent_bg
+    )
+    draw.text((sc(CX1 - bw / 2), sc(y + 1 + bh / 2)), badge_text, font=fb, fill=accent_fg, anchor="mm")
+    y += 44 + 26
+
+    # 2. Великий час події + підстанція/черга
+    headline_word = "Увімкнення" if event_type == "on" else "Вимкнення"
+    draw.text((sc(CX0), sc(y + 28)), f"{headline_word} · {event_time_str}", font=fd, fill=TEXT_DARK, anchor="lm")
+    y += 60 + 10
+    draw.text((sc(CX0), sc(y + 16)), f"{substation_name} · {queue_name}", font=fs, fill=TEXT_SEC, anchor="lm")
+    y += 36 + 24
+
+    # 3. Блок ГАВ (коли діють аварійні відключення)
+    if gav_active:
+        draw.rounded_rectangle(
+            [sc(CX0), sc(y), sc(CX1), sc(y + gav_box_h)],
+            radius=sc(18), fill=AMBER_BG, outline=AMBER_BORDER, width=sc(2)
+        )
+        draw.text((sc(CX0 + 24), sc(y + 28)), "Діють аварійні відключення (ГАВ)", font=fwarn_t, fill=AMBER_TEXT, anchor="lm")
+        gy = y + 58
+        for gline in gav_body_lines:
+            draw.text((sc(CX0 + 24), sc(gy)), gline, font=fwarn_b, fill=AMBER_TEXT, anchor="lm")
+            gy += 28
+        y += gav_box_h + gav_gap
+
+    # 4. Головний блок планованого інтервалу + візуальна шкала
+    draw.rounded_rectangle(
+        [sc(CX0), sc(y), sc(CX1), sc(y + sub_box_h)],
+        radius=sc(22), fill=BG_SUB
+    )
+    dot_r = 11
+    draw.rounded_rectangle(
+        [sc(CX0 + 26), sc(y + 26), sc(CX0 + 26 + dot_r * 2), sc(y + 26 + dot_r * 2)],
+        radius=sc(7), fill=accent_solid
+    )
+    draw.text((sc(CX0 + 60), sc(y + 37)), main_label, font=fmain, fill=TEXT_DARK, anchor="lm")
+    draw.text((sc(CX0 + 26), sc(y + 82)), main_interval_text, font=fsub, fill=TEXT_SEC, anchor="lm")
+
+    # Компактна двосегментна шкала: найближчий інтервал -> наступний
+    bar_x0 = CX0 + 26
+    bar_x1 = CX1 - 26
+    bar_y = y + 118
+    bar_h = 22
+    bar_w = bar_x1 - bar_x0
+    if has_next:
+        gap = 6
+        ratio = max(0.2, min(0.8, duration_ratio))
+        mid = bar_x0 + ratio * bar_w
+        draw.rounded_rectangle([sc(bar_x0), sc(bar_y), sc(mid - gap / 2), sc(bar_y + bar_h)], radius=sc(10), fill=accent_solid)
+        draw.rounded_rectangle([sc(mid + gap / 2), sc(bar_y), sc(bar_x1), sc(bar_y + bar_h)], radius=sc(10), fill=next_color)
+    else:
+        draw.rounded_rectangle([sc(bar_x0), sc(bar_y), sc(bar_x1), sc(bar_y + bar_h)], radius=sc(10), fill=accent_solid)
+
+    y += sub_box_h + 20
+
+    # 5. Наступна подія
+    if has_next:
+        draw.rounded_rectangle(
+            [sc(CX0), sc(y), sc(CX1), sc(y + next_h)],
+            radius=sc(18), fill="#FAFAFB", outline=BORDER_CARD, width=sc(2)
+        )
+        draw.rounded_rectangle(
+            [sc(CX0 + 24), sc(y + 21), sc(CX0 + 44), sc(y + 41)],
+            radius=sc(6), fill=next_color
+        )
+        draw.text((sc(CX0 + 58), sc(y + next_h / 2)), f"{next_label}: {next_interval_text}", font=fsub, fill=TEXT_SEC, anchor="lm")
+        y += next_h + next_gap
+
+    # 6. Обов'язкове застереження
+    draw.rounded_rectangle(
+        [sc(CX0), sc(y), sc(CX1), sc(y + disc_h)],
+        radius=sc(16), fill="#F8F9FA", outline=BORDER_CARD, width=sc(1)
+    )
+    ly = y + 14 + 15
+    for line in disc_lines:
+        draw.text((sc(CX0 + 22), sc(ly)), line, font=fdisc, fill=TEXT_MUTED, anchor="lm")
+        ly += 30
+    y += disc_h + 24
+
+    # 7. Футер з адресою сайту
+    draw.rounded_rectangle(
+        [sc(CX0), sc(y), sc(CX1), sc(y + link_h)],
+        radius=sc(18), fill=BG_SUB
+    )
+    draw.text((sc((CX0 + CX1) / 2), sc(y + link_h / 2)), site_display, font=flu, fill=TEXT_MUTED, anchor="mm")
+
+    img_final = img.resize((W, total_h), Image.Resampling.LANCZOS)
+    buf = io.BytesIO()
+    img_final.save(buf, format="JPEG", quality=92, optimize=True, progressive=True, subsampling=0)
+    return buf.getvalue()
+
 def send_notif(cur_time, day, start, end, diff, type, future_events, cycle_day=None):
     queue_short = CYCLIC_QUEUE if BOT_MODE == "cyclic" else "6.2"
+    substation_name = "Ульянівська підстанція" if BOT_MODE == "cyclic" else "Графік погодинних відключень"
+    queue_name = f"Черга {queue_short}"
+    site_plain_url = "https://mixaua.github.io/Grafik"
+    site_display = "mixaua.github.io/Grafik"
     mins = int(diff)
+    event_time_str = format_time_display(start)
+    gav = get_gav_status()
+
+    next_label = ""
+    next_text = ""
+    dur_ratio = 0.5
 
     if type == "on":
-        headline = f"💡 *Через {mins} хв увімкнуть світло · {escape_markdown_v2(queue_short)}*"
-        main_prefix = "Світло буде"
+        main_label = "Світло буде"
         if end is None:
             main_text = "до кінця доби"
-            next_line = ""
         else:
             main_text = _format_interval_ua(start, end, short_same_day=True)
-            # Одразу після увімкнення починається перше відключення з future_events
             if future_events:
                 nxt = future_events[0]
-                next_line = f"\nПотім вимкнення: {escape_markdown_v2(_format_interval_ua(nxt['start'], nxt['end']))}"
-            else:
-                next_line = ""
+                next_label = "Потім вимкнення"
+                next_text = _format_interval_ua(nxt['start'], nxt['end'])
+                main_dur = max(1, end - start)
+                nxt_dur = max(1, nxt['end'] - nxt['start'])
+                dur_ratio = main_dur / (main_dur + nxt_dur)
+        headline = f"💡 *Через {mins} хв увімкнуть світло · {escape_markdown_v2(queue_short)}*"
+        main_prefix = "Світло буде"
     else:
-        headline = f"⚡ *Через {mins} хв вимкнуть світло · {escape_markdown_v2(queue_short)}*"
-        main_prefix = "Без світла"
+        main_label = "Без світла"
         main_text = _format_interval_ua(start, end, short_same_day=True)
-        # Одразу після вимкнення починається світло аж до початку наступного відключення
         if future_events:
             nxt_off = future_events[0]
             if nxt_off['start'] > end:
-                next_line = f"\nПотім світло: {escape_markdown_v2(_format_interval_ua(end, nxt_off['start']))}"
-            else:
-                next_line = ""
-        else:
-            next_line = ""
+                next_label = "Потім світло"
+                next_text = _format_interval_ua(end, nxt_off['start'])
+                main_dur = max(1, end - start)
+                nxt_dur = max(1, nxt_off['start'] - end)
+                dur_ratio = main_dur / (main_dur + nxt_dur)
+        headline = f"⚡ *Через {mins} хв вимкнуть світло · {escape_markdown_v2(queue_short)}*"
+        main_prefix = "Без світла"
 
     event_label = "Увімкнення" if type == "on" else "Вимкнення"
-    msg = (
-        f"{headline}\n"
-        f"{main_prefix}: {escape_markdown_v2(main_text)}"
-        f"{next_line}"
-    )
-    send_telegram_message(
-        msg,
-        button_text="Повний графік ↗",
-        button_url="https://mixaua.github.io/Grafik",
-    )
-    print(f"✅ Технічне повідомлення ({event_label}) надіслано.")
+    gav_caption = ""
+    if gav["active"]:
+        gav_caption = f"\n\n⚠️ *Діють аварійні відключення \\(ГАВ\\)\\.*\n{escape_markdown_v2(OBL_GAV_QUEUE_NOTE)}"
+    disclaimer_caption = f"\n\nℹ️ _{escape_markdown_v2(DISCLAIMER_TEXT)}_"
+
+    sent_ok = False
+    try:
+        img_bytes = render_event_reminder_card(
+            event_type=type,
+            mins=mins,
+            event_time_str=event_time_str,
+            substation_name=substation_name,
+            queue_name=queue_name,
+            main_label=main_label,
+            main_interval_text=main_text,
+            next_label=next_label,
+            next_interval_text=next_text,
+            duration_ratio=dur_ratio,
+            site_display=site_display,
+            gav_status=gav,
+        )
+        caption = f"{headline}{gav_caption}{disclaimer_caption}"
+        sent_ok = send_telegram_photo(
+            img_bytes,
+            caption=caption,
+            button_text="Повний графік ↗",
+            button_url=site_plain_url,
+        )
+    except Exception as e:
+        print(f"⚠️ Не вдалося згенерувати/надіслати картку-нагадування: {e}")
+
+    # Текстовий фолбек, якщо Pillow недоступний або sendPhoto не пройшов
+    if not sent_ok:
+        next_line = f"\n{next_label}: {escape_markdown_v2(next_text)}" if next_text else ""
+        msg = (
+            f"{headline}\n"
+            f"{main_prefix}: {escape_markdown_v2(main_text)}"
+            f"{next_line}"
+            f"{gav_caption}"
+            f"{disclaimer_caption}"
+        )
+        send_telegram_message(
+            msg,
+            button_text="Повний графік ↗",
+            button_url=site_plain_url,
+        )
+    print(f"✅ Повідомлення-нагадування ({event_label}) надіслано.")
 
 def _load_card_font(size: int, bold: bool = False):
     from PIL import ImageFont
@@ -685,7 +991,10 @@ def send_daily_schedule_summary(now: datetime, merged_events):
         img_bytes = render_daily_schedule_card(
             now, timeline, substation_name, queue_name, site_display, preview_days=preview_days
         )
-        caption = f"📅 *{escape_markdown_v2(format_date_card_ua(now))}* · {escape_markdown_v2(queue_name)}"
+        caption = (
+            f"📅 *{escape_markdown_v2(format_date_card_ua(now))}* · {escape_markdown_v2(queue_name)}"
+            f"\nℹ️ _{escape_markdown_v2(DISCLAIMER_TEXT)}_"
+        )
         sent_ok = send_telegram_photo(
             img_bytes,
             caption=caption,

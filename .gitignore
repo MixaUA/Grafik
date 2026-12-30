@@ -22,3 +22,12 @@ metadata.json
 __pycache__/
 *.pyc
 public/assets/aistudio/
+
+# Тимчасові файли, робочі теки та скріншоти
+.aistudio/
+tmp/
+/tmp/
+screenshots/
+*.tmp
+*.bak
+*.log
