@@ -157,14 +157,17 @@ def get_literature_tip(event_type):
 def send_telegram_message(message_text):
     bot_token = os.environ.get('TELEGRAM_TOKEN')
     chat_id = os.environ.get('TELEGRAM_CHAT_ID')
-    if not bot_token or not chat_id: return
+    if not bot_token or not chat_id:
+        return False
     url = f"https://api.telegram.org/bot{bot_token}/sendMessage"
     payload = {'chat_id': chat_id, 'text': message_text, 'parse_mode': 'MarkdownV2'}
     response = requests.post(url, json=payload)
     if not response.ok:
         print(f"⚠️ Telegram відповів помилкою: {response.status_code} — {response.text}")
+        return False
+    return True
 
-def send_literature_notif(quote, event_type):
+def send_literature_notif(quote, event_type, event_time=None, diff=None):
     on_greetings = [
         "Тихо зазирнув у ваші плани... Світло вже на підході! Поки воно ще в дорозі, пропоную хвилинку для роздумів. Не сумуйте, скоро буде трішки світліше!",
         "Привіт! Перевірив систему — все за розкладом. До увімкнення ще є час, тож вирішив не приходити з порожніми руками. Ось вам літературна пауза від мене.",
@@ -191,8 +194,14 @@ def send_literature_notif(quote, event_type):
     ]
     title = "💡 *Передчуття світла\\.\\.\\.*" if event_type == "on" else "🌙 *Роздуми при свічках\\.\\.\\.*"
     greeting = random.choice(on_greetings if event_type == "on" else off_greetings)
+    time_line = ""
+    if event_time is not None and diff is not None:
+        ev_label = "Увімкнення" if event_type == "on" else "Вимкнення"
+        ev_time_str = escape_markdown_v2(format_time_display(event_time))
+        remain_str = escape_markdown_v2(calculate_duration_from_min(0, diff))
+        time_line = f"\n⏰ *{ev_label} о {ev_time_str}* \\(через {remain_str}\\)"
     msg = (
-        f"{title}\n\n"
+        f"{title}{time_line}\n\n"
         f"🤖 _{escape_markdown_v2(greeting)}_\n\n"
         f"📖 *«{escape_markdown_v2(quote.get('text', ''))}»*\n\n"
         f"👤 *{escape_markdown_v2(quote.get('author', ''))}*\n"
@@ -222,7 +231,8 @@ def send_notif(cur_time, day, start, end, diff, type, future_events, cycle_day=N
     next_list = []
     for fev in future_events:
         if fev['start'] < 2880:
-            next_list.append(f"👉 Вимкнення: {escape_markdown_v2(format_time_display(fev['start']))} \\- {escape_markdown_v2(format_time_display(fev['end']))}")
+            day_label = "сьогодні" if fev['start'] < 1440 else "завтра"
+            next_list.append(f"👉 Вимкнення \\({day_label}\\): {escape_markdown_v2(format_time_display(fev['start']))} \\- {escape_markdown_v2(format_time_display(fev['end']))}")
     next_events_block = ("\n\n*Наступні:*\n" + "\n".join(next_list)) if next_list else ""
 
     msg = (
@@ -236,6 +246,64 @@ def send_notif(cur_time, day, start, end, diff, type, future_events, cycle_day=N
     )
     send_telegram_message(msg)
     print(f"✅ Технічне повідомлення ({event_label}) надіслано.")
+
+def send_daily_schedule_summary(now: datetime, merged_events):
+    """Раз на добу після опівночі (00:00–06:00) надсилає повний графік вкл/викл на сьогодні (00:00–24:00) без літератури та зайвого."""
+    today_key = f"daily_schedule_{now.strftime('%Y-%m-%d')}"
+    state = load_weather_state()
+    if state.get(today_key):
+        return
+
+    # Обрізаємо події в межах поточної доби [0, 1440], як на сайті, зберігаючи позначку про продовження після 00:00
+    today_off = []
+    for ev in merged_events:
+        if ev['start'] < 1440 and ev['end'] > 0:
+            today_off.append({
+                'start': max(0, ev['start']),
+                'end': min(1440, ev['end']),
+                'continues_to': ev['end'] if ev['end'] > 1440 else None,
+            })
+    today_off.sort(key=lambda x: x['start'])
+
+    # Формуємо суцільну шкалу 00:00–24:00 (вкл / викл)
+    timeline = []
+    last = 0
+    for off in today_off:
+        if off['start'] > last:
+            timeline.append({'start': last, 'end': off['start'], 'type': 'on', 'continues_to': None})
+        timeline.append({'start': off['start'], 'end': off['end'], 'type': 'off', 'continues_to': off['continues_to']})
+        last = off['end']
+    if last < 1440:
+        timeline.append({'start': last, 'end': 1440, 'type': 'on', 'continues_to': None})
+
+    date_label = format_date_ua(now)
+    header = (
+        f"⚡ *Ульянівська підстанція · Черга {escape_markdown_v2(CYCLIC_QUEUE)}*"
+        if BOT_MODE == "cyclic"
+        else "⚡ *Черга 6\\.2*"
+    )
+
+    lines = []
+    for slot in timeline:
+        s_str = format_time_display(slot['start'])
+        e_str = "00:00" if slot['end'] == 1440 else format_time_display(slot['end'])
+        dur = calculate_duration_from_min(slot['start'], slot['end'])
+        icon = "💡" if slot['type'] == 'on' else "⚡"
+        status_label = "світло є" if slot['type'] == 'on' else "немає світла"
+        extra = ""
+        if slot['continues_to']:
+            extra = f", далі до {format_time_display(slot['continues_to'])}"
+        lines.append(
+            f"{icon} {escape_markdown_v2(s_str)} \\- {escape_markdown_v2(e_str)} "
+            f"\\({escape_markdown_v2(dur + extra)}\\) — {escape_markdown_v2(status_label)}"
+        )
+
+    body = "\n".join(lines)
+    msg = f"📅 *Графік на сьогодні — {date_label}*\n{header}\n\n{body}"
+    if send_telegram_message(msg):
+        state[today_key] = True
+        save_weather_state(state)
+        print(f"✅ Короткий графік на {now.strftime('%Y-%m-%d')} надіслано.")
 
 # ============================================================
 # --- ПОГОДА ---
@@ -438,8 +506,8 @@ def save_weather_state(state):
                 else:
                     print(f"🗑️ [STATE] Видаляємо старий ключ: {k}")
                 continue
-            # Зберігаємо weather_* тільки за сьогодні
-            if k.startswith('weather_'):
+            # Зберігаємо weather_* та daily_schedule_* тільки за сьогодні
+            if k.startswith('weather_') or k.startswith('daily_schedule_'):
                 if today in k:
                     cleaned[k] = v
                 else:
@@ -1208,30 +1276,36 @@ def run_bot():
         print(f"  - {format_time_display(ev['start'])} -> {format_time_display(ev['end'])}")
     print("--------------------------------")
 
+    if 0 <= now_h < 6:
+        send_daily_schedule_summary(now, merged)
+
     sent = False
+    day_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
     for i, ev in enumerate(merged):
         if ev['start'] <= now_m_total < ev['end']:
             diff = ev['end'] - now_m_total
             if 0 < diff <= 30:
-                send_notif(current_time_str, days_ukr_cap[today_dow], ev['end'], (merged[i+1]['start'] if i+1 < len(merged) else None), diff, "on", merged[i+1:], cycle_day=cycle_day)
+                ev_cycle_day = get_active_cycle_day_number(day_start + timedelta(minutes=ev['end'])) if BOT_MODE == "cyclic" else None
+                send_notif(current_time_str, days_ukr_cap[today_dow], ev['end'], (merged[i+1]['start'] if i+1 < len(merged) else None), diff, "on", merged[i+1:], cycle_day=ev_cycle_day)
                 sent = True
                 break
             elif 70 < diff <= 90:
                 quote = get_literature_tip("on")
                 if quote:
-                    send_literature_notif(quote, "on")
+                    send_literature_notif(quote, "on", event_time=ev['end'], diff=diff)
                     sent = True
                     break
         elif ev['start'] > now_m_total:
             diff = ev['start'] - now_m_total
             if 0 < diff <= 30:
-                send_notif(current_time_str, days_ukr_cap[today_dow], ev['start'], ev['end'], diff, "off", merged[i+1:], cycle_day=cycle_day)
+                ev_cycle_day = get_active_cycle_day_number(day_start + timedelta(minutes=ev['start'])) if BOT_MODE == "cyclic" else None
+                send_notif(current_time_str, days_ukr_cap[today_dow], ev['start'], ev['end'], diff, "off", merged[i+1:], cycle_day=ev_cycle_day)
                 sent = True
                 break
             elif 70 < diff <= 90:
                 quote = get_literature_tip("off")
                 if quote:
-                    send_literature_notif(quote, "off")
+                    send_literature_notif(quote, "off", event_time=ev['start'], diff=diff)
                     sent = True
                     break
 
