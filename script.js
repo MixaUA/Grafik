@@ -550,6 +550,40 @@ function showUpdateBar(w) {
     };
 }
 
+function copyTelegramHandle(btn) {
+    const handle = '@grafik_6_2_auto_bot';
+    const defaultLabel = 'Скопіювати @grafik_6_2_auto_bot';
+    const markCopied = () => {
+        if (!btn) return;
+        btn.textContent = 'Скопійовано ✓';
+        btn.classList.add('copied');
+        clearTimeout(btn._copyTimer);
+        btn._copyTimer = setTimeout(() => {
+            btn.textContent = defaultLabel;
+            btn.classList.remove('copied');
+        }, 2000);
+    };
+    const fallbackCopy = () => {
+        const ta = document.createElement('textarea');
+        ta.value = handle;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        ta.setSelectionRange(0, handle.length);
+        let ok = false;
+        try { ok = document.execCommand('copy'); } catch (_) {}
+        document.body.removeChild(ta);
+        if (ok) markCopied();
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(handle).then(markCopied).catch(fallbackCopy);
+    } else {
+        fallbackCopy();
+    }
+}
+
 cleanOldClicks();
 init();
 registerSW();
