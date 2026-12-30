@@ -201,9 +201,10 @@ def send_telegram_photo(png_bytes, caption=None, button_text=None, button_url=No
         return False
     return True
 
+SCHEDULE_INACTIVE_NOTE = "На час аварійних відключень графік НЕ ДІЄ!"
 OBL_GAV_QUEUE_NOTE = "Черга за графіками аварійних відключень не співпадає з чергою при погодинних, зверніть на це увагу!"
 OBL_GAV_TIME_NOTE = "При ГАВ немає визначеного часу відновлення розподілу електроенергії, бо це аварійна ситуація."
-DISCLAIMER_TEXT = OBL_GAV_TIME_NOTE
+DISCLAIMER_TEXT = f"{SCHEDULE_INACTIVE_NOTE} {OBL_GAV_TIME_NOTE}"
 
 def get_gav_status():
     """Читає прапорець ГАВ із database.json (read-only). Повертає active=True лише поки не минув TTL."""
@@ -751,6 +752,34 @@ def render_daily_schedule_card(now: datetime, timeline, substation_name: str, qu
         if has_preview
         else 10
     )
+    # Малюємо у 2x масштабі для бездоганного згладжування ікон та кутів
+    S = 2
+    def sc(v):
+        return int(round(v * S))
+
+    fe = _load_card_font(sc(25), bold=True)
+    fb = _load_card_font(sc(22), bold=True)
+    fd = _load_card_font(sc(44), bold=True)
+    fs = _load_card_font(sc(28), bold=True)
+    fq = _load_card_font(sc(38), bold=True)
+    ftl = _load_card_font(sc(29), bold=True)
+    ftv = _load_card_font(sc(34), bold=True)
+    fp = _load_card_font(sc(24), bold=True)
+    fr = _load_card_font(sc(28), bold=False)
+    fpd = _load_card_font(sc(26), bold=True)
+    fbar = _load_card_font(sc(21), bold=True)
+    flu = _load_card_font(sc(25), bold=False)
+    fdisc_b = _load_card_font(sc(21), bold=True)
+    fdisc = _load_card_font(sc(20), bold=False)
+
+    tmp_img = Image.new("RGB", (W * S, 100), BG_OUTER)
+    tmp_draw = ImageDraw.Draw(tmp_img)
+    disc_lines = _wrap_text_lines(tmp_draw, OBL_GAV_TIME_NOTE, fdisc, CONTENT_W - 24, S)
+    disc_gap = 16
+    disc_title_h = 28
+    disc_line_h = 26
+    disc_h = disc_title_h + 4 + len(disc_lines) * disc_line_h
+
     total_h = (
         PAD_OUTER
         + CARD_PAD_TOP
@@ -770,30 +799,14 @@ def render_daily_schedule_card(now: datetime, timeline, substation_name: str, qu
         + preview_block_h
         + 24
         + link_h  # simple footer with site URL only
+        + disc_gap
+        + disc_h
         + CARD_PAD_BOTTOM
         + PAD_OUTER
     )
 
-    # Малюємо у 2x масштабі для бездоганного згладжування ікон та кутів
-    S = 2
     img = Image.new("RGB", (W * S, total_h * S), BG_OUTER)
     draw = ImageDraw.Draw(img)
-
-    def sc(v):
-        return int(round(v * S))
-
-    fe = _load_card_font(sc(25), bold=True)
-    fb = _load_card_font(sc(22), bold=True)
-    fd = _load_card_font(sc(44), bold=True)
-    fs = _load_card_font(sc(28), bold=True)
-    fq = _load_card_font(sc(38), bold=True)
-    ftl = _load_card_font(sc(29), bold=True)
-    ftv = _load_card_font(sc(34), bold=True)
-    fp = _load_card_font(sc(24), bold=True)
-    fr = _load_card_font(sc(28), bold=False)
-    fpd = _load_card_font(sc(26), bold=True)
-    fbar = _load_card_font(sc(21), bold=True)
-    flu = _load_card_font(sc(25), bold=False)
 
     # Головна біла картка
     draw.rounded_rectangle(
@@ -944,6 +957,14 @@ def render_daily_schedule_card(now: datetime, timeline, substation_name: str, qu
     )
     draw.text((sc((CX0 + CX1) / 2), sc(y + link_h / 2)), site_display, font=flu, fill=TEXT_MUTED, anchor="mm")
 
+    # 9. Коротке застереження під блоком сайту
+    y += link_h + disc_gap
+    draw.text((sc((CX0 + CX1) / 2), sc(y + disc_title_h / 2)), SCHEDULE_INACTIVE_NOTE, font=fdisc_b, fill=TEXT_SEC, anchor="mm")
+    y += disc_title_h + 4
+    for dline in disc_lines:
+        draw.text((sc((CX0 + CX1) / 2), sc(y + disc_line_h / 2)), dline, font=fdisc, fill=TEXT_MUTED, anchor="mm")
+        y += disc_line_h
+
     # Даунсемплінг LANCZOS + легкий прогресивний JPEG (subsampling=0 для чіткого кольорового тексту)
     img_final = img.resize((W, total_h), Image.Resampling.LANCZOS)
     buf = io.BytesIO()
@@ -999,10 +1020,7 @@ def send_daily_schedule_summary(now: datetime, merged_events):
         img_bytes = render_daily_schedule_card(
             now, timeline, substation_name, queue_name, site_display, preview_days=preview_days
         )
-        caption = (
-            f"📅 *{escape_markdown_v2(format_date_card_ua(now))}* · {escape_markdown_v2(queue_name)}"
-            f"\nℹ️ _{escape_markdown_v2(DISCLAIMER_TEXT)}_"
-        )
+        caption = f"📅 *{escape_markdown_v2(format_date_card_ua(now))}* · {escape_markdown_v2(queue_name)}"
         sent_ok = send_telegram_photo(
             img_bytes,
             caption=caption,
