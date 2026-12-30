@@ -158,7 +158,7 @@
   },
   "last_processed_url": "https://cdn4.telesco.pe/file/chVHpQm-52VlJ203_0ahTX8kGvMGFun3HVDre8eM384hfksA2fcDi7jPHSuVDTgp8Xl7YecBXETV35I6xB3Dml7EXId4Itr-e_fuW1EB9HSFftktyLa4lYv-55Q9TsB9DtVYGJrkOVusoVU-IBQpFxs25rUJFKF_SOORol4Pw0sim6BEQUl4qUlnYOKNh3yNp4quiZrtv9kWIev4MtEMkY7-Jy-k8-kpLqbgqsNhrQFg0mefUxEKx8a4iBp1V0DVVNwcGpfY7z0H0wGxb8RQ0Ac7tH8W_cvvEKkElYH9BgBvYJ1jvikIcP_7Wa-RHMXlVxX7VxaXtYbuz4k-aiOHaw.jpg",
   "last_processed_text": "ГПВ на 30 грудня (оновлення 09:12).\nЗа оновленнями графіків вимкнення світла слідкуйте на \nсайті Суспільного\n.",
-  "last_processed_news_url": "https://t.me/suspilnesumy/50123",
+  "last_processed_news_url": "https://t.me/suspilnesumy/50127",
   "gav_active": true,
   "gav_active_until": 1798729066,
   "gav_updated_at": "30.12 16:57",
@@ -175,6 +175,13 @@
       "fp": "4dcc965c7c63d216",
       "text": "масштабні знеструмлення у восьми областях україни внаслідок російських атак на енергетичну інфраструктуру значна кількість споживачів залишилася без електропостачання у сумській харківській полтавській кіровоградській дніпропетровській запорізькій донецькій та чернігівській областях також у миколаївській одеській київській областях та місті києві діють аварійні відключення до ліквідації наслідків ",
       "ts": 1798647337
+    },
+    {
+      "src": "suspilne",
+      "id": 50127,
+      "fp": "764cfd0e6035f1fc",
+      "text": "вулиці сум без світла сьогодні увечері через російську атаку на енергетичну інфраструктуру без світла залишилася значна частина сумщини повідомили в укренерго",
+      "ts": 1798650938
     }
   ],
   "last_processed_ukrenergo_url": "https://t.me/Ukrenergo/5797"
