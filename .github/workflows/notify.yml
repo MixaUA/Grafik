@@ -5,6 +5,10 @@ on:
   repository_dispatch:
     types: [6.2-bot]
 
+concurrency:
+  group: notify-bot
+  cancel-in-progress: false
+
 jobs:
   send-notification:
     runs-on: ubuntu-latest
@@ -18,7 +22,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4.2.2
         with:
-          fetch-depth: 0
+          fetch-depth: 1
 
       - name: Set up Python
         uses: actions/setup-python@v5.3.0

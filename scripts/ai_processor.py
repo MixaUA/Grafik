@@ -379,7 +379,9 @@ def main():
         return
 
     try:
-        img_data = requests.get(msg_data["url"]).content
+        img_resp = requests.get(msg_data["url"], timeout=20)
+        img_resp.raise_for_status()
+        img_data = img_resp.content
         prompt = (
             "Це таблиця ГПВ. Твоє завдання:\n"
             "1. Визнач дату (DD.MM.YYYY).\n"

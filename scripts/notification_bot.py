@@ -166,7 +166,11 @@ def send_telegram_message(message_text, button_text=None, button_url=None):
         payload['reply_markup'] = {
             'inline_keyboard': [[{'text': button_text, 'url': button_url}]]
         }
-    response = requests.post(url, json=payload)
+    try:
+        response = requests.post(url, json=payload, timeout=15)
+    except Exception as e:
+        print(f"⚠️ Telegram sendMessage помилка мережі/таймауту: {e}")
+        return False
     if not response.ok:
         print(f"⚠️ Telegram відповів помилкою: {response.status_code} — {response.text}")
         return False
@@ -187,7 +191,11 @@ def send_telegram_photo(png_bytes, caption=None, button_text=None, button_url=No
             'inline_keyboard': [[{'text': button_text, 'url': button_url}]]
         })
     files = {'photo': ('schedule.jpg', png_bytes, 'image/jpeg')}
-    response = requests.post(url, data=data, files=files)
+    try:
+        response = requests.post(url, data=data, files=files, timeout=20)
+    except Exception as e:
+        print(f"⚠️ Telegram sendPhoto помилка мережі/таймауту: {e}")
+        return False
     if not response.ok:
         print(f"⚠️ Telegram sendPhoto відповів помилкою: {response.status_code} — {response.text}")
         return False
@@ -1920,26 +1928,29 @@ def run_weather_bot(now_h, now_m):
     print(f"🌤️ [WEATHER] Перевірка погодного блоку. Час: {now_h:02d}:{now_m:02d}")
     print(f"{'='*40}")
 
-    weather_data = fetch_weather_data()
-    if not weather_data:
-        print("❌ [WEATHER] Не вдалося отримати дані погоди. Пропускаємо.")
-        return
-
     state = load_weather_state()
 
     if 4 <= now_h < 18:
-        if not is_weather_sent(state, "day_report"):
-            print("🌅 [WEATHER] Вікно day_report. Прогноз на СЬОГОДНІ + ЗАВТРА.")
-            send_weather_today(weather_data)
-        else:
+        if is_weather_sent(state, "day_report"):
             print("✅ [WEATHER] day_report вже відправлено сьогодні.")
+            return
+        print("🌅 [WEATHER] Вікно day_report. Прогноз на СЬОГОДНІ + ЗАВТРА.")
+        weather_data = fetch_weather_data()
+        if not weather_data:
+            print("❌ [WEATHER] Не вдалося отримати дані погоди. Пропускаємо.")
+            return
+        send_weather_today(weather_data)
 
     elif 18 <= now_h < 24:
-        if not is_weather_sent(state, "night_report"):
-            print("🌙 [WEATHER] Вікно night_report. Прогноз на ЗАВТРА (повний день).")
-            send_weather_tomorrow(weather_data)
-        else:
+        if is_weather_sent(state, "night_report"):
             print("✅ [WEATHER] night_report вже відправлено.")
+            return
+        print("🌙 [WEATHER] Вікно night_report. Прогноз на ЗАВТРА (повний день).")
+        weather_data = fetch_weather_data()
+        if not weather_data:
+            print("❌ [WEATHER] Не вдалося отримати дані погоди. Пропускаємо.")
+            return
+        send_weather_tomorrow(weather_data)
 
     else:
         print(f"😴 [WEATHER] Година {now_h} — поза вікнами (00-04 тиша).")
