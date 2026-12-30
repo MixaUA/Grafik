@@ -1,3 +1,4 @@
+import io
 import json
 from datetime import date, datetime, timedelta
 import os
@@ -167,6 +168,27 @@ def send_telegram_message(message_text):
         return False
     return True
 
+def send_telegram_photo(png_bytes, caption=None, button_text=None, button_url=None):
+    bot_token = os.environ.get('TELEGRAM_TOKEN')
+    chat_id = os.environ.get('TELEGRAM_CHAT_ID')
+    if not bot_token or not chat_id:
+        return False
+    url = f"https://api.telegram.org/bot{bot_token}/sendPhoto"
+    data = {'chat_id': chat_id}
+    if caption:
+        data['caption'] = caption
+        data['parse_mode'] = 'MarkdownV2'
+    if button_text and button_url:
+        data['reply_markup'] = json.dumps({
+            'inline_keyboard': [[{'text': button_text, 'url': button_url}]]
+        })
+    files = {'photo': ('schedule.png', png_bytes, 'image/png')}
+    response = requests.post(url, data=data, files=files)
+    if not response.ok:
+        print(f"⚠️ Telegram sendPhoto відповів помилкою: {response.status_code} — {response.text}")
+        return False
+    return True
+
 def send_literature_notif(quote, event_type, event_time=None, diff=None):
     on_greetings = [
         "Тихо зазирнув у ваші плани... Світло вже на підході! Поки воно ще в дорозі, пропоную хвилинку для роздумів. Не сумуйте, скоро буде трішки світліше!",
@@ -247,8 +269,312 @@ def send_notif(cur_time, day, start, end, diff, type, future_events, cycle_day=N
     send_telegram_message(msg)
     print(f"✅ Технічне повідомлення ({event_label}) надіслано.")
 
+def _load_card_font(size: int, bold: bool = False):
+    from PIL import ImageFont
+    candidates = (
+        [
+            "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf",
+            "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+        ]
+        if bold
+        else [
+            "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
+            "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        ]
+    )
+    for path in candidates:
+        if os.path.exists(path):
+            return ImageFont.truetype(path, size)
+    return ImageFont.load_default()
+
+def format_duration_words_ua(start_m, end_m):
+    total = end_m - start_m
+    h, m = divmod(total, 60)
+    if m == 0:
+        if 11 <= (h % 100) <= 14:
+            return f"{h} годин"
+        last = h % 10
+        if last == 1:
+            return f"{h} година"
+        if 2 <= last <= 4:
+            return f"{h} години"
+        return f"{h} годин"
+    if h == 0:
+        return f"{m} хв"
+    return f"{h} год {m} хв"
+
+def format_date_card_ua(dt):
+    months = {
+        1: "січня", 2: "лютого", 3: "березня", 4: "квітня",
+        5: "травня", 6: "червня", 7: "липня", 8: "серпня",
+        9: "вересня", 10: "жовтня", 11: "листопада", 12: "грудня",
+    }
+    days = {
+        0: "понеділок", 1: "вівторок", 2: "середа", 3: "четвер",
+        4: "п'ятниця", 5: "субота", 6: "неділя",
+    }
+    return f"{dt.day} {months[dt.month]}, {days[dt.weekday()]}"
+
+def _draw_bolt_icon(draw, x, y, s, color):
+    # s = icon height
+    pts = [
+        (x + 0.54 * s, y + 0.04 * s),
+        (x + 0.16 * s, y + 0.54 * s),
+        (x + 0.45 * s, y + 0.54 * s),
+        (x + 0.34 * s, y + 0.96 * s),
+        (x + 0.78 * s, y + 0.42 * s),
+        (x + 0.49 * s, y + 0.42 * s),
+    ]
+    draw.polygon(pts, fill=color)
+
+def _draw_plug_icon(draw, x, y, s, color):
+    w = max(2, int(round(s * 0.11)))
+    # prongs
+    draw.line([(x + 0.34 * s, y + 0.08 * s), (x + 0.34 * s, y + 0.30 * s)], fill=color, width=w)
+    draw.line([(x + 0.66 * s, y + 0.08 * s), (x + 0.66 * s, y + 0.30 * s)], fill=color, width=w)
+    # plug body
+    draw.rounded_rectangle(
+        [x + 0.20 * s, y + 0.28 * s, x + 0.80 * s, y + 0.60 * s],
+        radius=int(s * 0.10), fill=color
+    )
+    # tapered bottom
+    draw.pieslice([x + 0.24 * s, y + 0.34 * s, x + 0.76 * s, y + 0.76 * s], start=0, end=180, fill=color)
+    # cord
+    draw.line([(x + 0.50 * s, y + 0.72 * s), (x + 0.50 * s, y + 0.95 * s)], fill=color, width=w)
+
+def _draw_turn_arrow(draw, x, y, s, color):
+    w = max(2, int(round(s * 0.12)))
+    draw.line([(x + 0.18 * s, y + 0.18 * s), (x + 0.18 * s, y + 0.58 * s)], fill=color, width=w)
+    draw.line([(x + 0.18 * s, y + 0.58 * s), (x + 0.78 * s, y + 0.58 * s)], fill=color, width=w)
+    draw.line([(x + 0.58 * s, y + 0.38 * s), (x + 0.80 * s, y + 0.58 * s)], fill=color, width=w)
+    draw.line([(x + 0.58 * s, y + 0.78 * s), (x + 0.80 * s, y + 0.58 * s)], fill=color, width=w)
+
+def _draw_external_icon(draw, x, y, s, color):
+    w = max(2, int(round(s * 0.095)))
+    draw.rounded_rectangle(
+        [x + 0.10 * s, y + 0.26 * s, x + 0.74 * s, y + 0.90 * s],
+        radius=int(s * 0.10), outline=color, width=w
+    )
+    draw.line([(x + 0.48 * s, y + 0.52 * s), (x + 0.88 * s, y + 0.12 * s)], fill=color, width=w)
+    draw.line([(x + 0.60 * s, y + 0.12 * s), (x + 0.88 * s, y + 0.12 * s)], fill=color, width=w)
+    draw.line([(x + 0.88 * s, y + 0.12 * s), (x + 0.88 * s, y + 0.40 * s)], fill=color, width=w)
+
+def render_daily_schedule_card(now: datetime, timeline, substation_name: str, queue_name: str, site_display: str) -> bytes:
+    """Генерує PNG-картку графіка в пам'яті (BytesIO), не зберігаючи файли на диск."""
+    from PIL import Image, ImageDraw
+
+    W = 920
+    PAD_OUTER = 28
+    CARD_PAD_X = 42
+    CARD_PAD_TOP = 38
+    CARD_PAD_BOTTOM = 38
+    CONTENT_W = W - 2 * PAD_OUTER - 2 * CARD_PAD_X
+    CX0 = PAD_OUTER + CARD_PAD_X
+    CX1 = W - PAD_OUTER - CARD_PAD_X
+
+    continuations = [s for s in timeline if s.get('continues_to')]
+    has_next = len(continuations) > 0
+
+    # Кольори
+    BG_OUTER = "#F2F4F7"
+    BG_CARD = "#FFFFFF"
+    BORDER_CARD = "#E2E5EA"
+    BG_SUB = "#F2F4F7"
+    TEXT_DARK = "#14171A"
+    TEXT_SEC = "#4B5563"
+    TEXT_MUTED = "#6B7280"
+    DIVIDER = "#E5E7EB"
+    GREEN_SOLID = "#169E60"
+    GREEN_PILL_BG = "#DCF3E5"
+    GREEN_PILL_TEXT = "#117A48"
+    RED_SOLID = "#DC4C4C"
+    RED_PILL_BG = "#FBE3E3"
+    RED_PILL_TEXT = "#B53030"
+    BOLT_COLOR = "#E5A11A"
+
+    # Розрахунок висоти картки
+    row_h = 62
+    total_h = (
+        PAD_OUTER
+        + CARD_PAD_TOP
+        + 44   # header row
+        + 26
+        + 56   # date
+        + 28
+        + 128  # substation box
+        + 34
+        + 48   # total ON summary
+        + 20
+        + 24   # proportional timeline bar
+        + 28
+        + len(timeline) * row_h
+        + (26 + 2 + 28 + 46 + 24 + len(continuations) * row_h if has_next else 10)
+        + 22
+        + 118  # link card
+        + CARD_PAD_BOTTOM
+        + PAD_OUTER
+    )
+
+    # Малюємо у 2x масштабі для бездоганного згладжування ікон та кутів
+    S = 2
+    img = Image.new("RGB", (W * S, total_h * S), BG_OUTER)
+    draw = ImageDraw.Draw(img)
+
+    def sc(v):
+        return int(round(v * S))
+
+    fe = _load_card_font(sc(25), bold=True)
+    fb = _load_card_font(sc(22), bold=True)
+    fd = _load_card_font(sc(44), bold=True)
+    fs = _load_card_font(sc(28), bold=True)
+    fq = _load_card_font(sc(38), bold=True)
+    ftl = _load_card_font(sc(30), bold=True)
+    ftv = _load_card_font(sc(38), bold=True)
+    fp = _load_card_font(sc(24), bold=True)
+    fr = _load_card_font(sc(28), bold=False)
+    fn = _load_card_font(sc(32), bold=True)
+    flt = _load_card_font(sc(29), bold=True)
+    flu = _load_card_font(sc(24), bold=False)
+
+    # Головна біла картка
+    draw.rounded_rectangle(
+        [sc(PAD_OUTER), sc(PAD_OUTER), sc(W - PAD_OUTER), sc(total_h - PAD_OUTER)],
+        radius=sc(32), fill=BG_CARD, outline=BORDER_CARD, width=sc(2)
+    )
+
+    y = PAD_OUTER + CARD_PAD_TOP
+
+    # 1. Верхній рядок: блискавка + ГРАФІК ВІДКЛЮЧЕНЬ + бейдж Сьогодні
+    _draw_bolt_icon(draw, sc(CX0), sc(y + 4), sc(30), BOLT_COLOR)
+    draw.text((sc(CX0 + 38), sc(y + 20)), "ГРАФІК ВІДКЛЮЧЕНЬ", font=fe, fill="#2A2F36", anchor="lm")
+
+    badge_text = "Сьогодні"
+    bb = draw.textbbox((0, 0), badge_text, font=fb)
+    bw = (bb[2] - bb[0]) / S + 34
+    bh = 40
+    draw.rounded_rectangle(
+        [sc(CX1 - bw), sc(y + 1), sc(CX1), sc(y + 1 + bh)],
+        radius=sc(bh / 2), fill=GREEN_PILL_BG
+    )
+    draw.text((sc(CX1 - bw / 2), sc(y + 1 + bh / 2)), badge_text, font=fb, fill=GREEN_PILL_TEXT, anchor="mm")
+    y += 44 + 26
+
+    # 2. Дата
+    draw.text((sc(CX0), sc(y + 28)), format_date_card_ua(now), font=fd, fill=TEXT_DARK, anchor="lm")
+    y += 56 + 28
+
+    # 3. Блок підстанції та черги
+    sub_h = 128
+    draw.rounded_rectangle(
+        [sc(CX0), sc(y), sc(CX1), sc(y + sub_h)],
+        radius=sc(22), fill=BG_SUB
+    )
+    _draw_plug_icon(draw, sc(CX0 + 26), sc(y + 24), sc(30), "#374151")
+    draw.text((sc(CX0 + 68), sc(y + 40)), substation_name, font=fs, fill=TEXT_DARK, anchor="lm")
+    draw.text((sc(CX0 + 28), sc(y + 90)), queue_name, font=fq, fill=TEXT_DARK, anchor="lm")
+    y += sub_h + 34
+
+    # 4. Підсумок годин зі світлом
+    on_minutes = sum((s['end'] - s['start']) for s in timeline if s['type'] == 'on')
+    on_h, on_m = divmod(on_minutes, 60)
+    on_summary = f"{on_h} год" if on_m == 0 else (f"{on_m} хв" if on_h == 0 else f"{on_h} год {on_m} хв")
+    on_label = "Є світло" if on_minutes > 0 else "Світла немає"
+    on_color = GREEN_SOLID if on_minutes > 0 else RED_SOLID
+
+    dot_r = 12
+    draw.rounded_rectangle(
+        [sc(CX0), sc(y + 12), sc(CX0 + dot_r * 2), sc(y + 12 + dot_r * 2)],
+        radius=sc(7), fill=on_color
+    )
+    draw.text((sc(CX0 + 36), sc(y + 24)), on_label, font=ftl, fill=TEXT_DARK, anchor="lm")
+    draw.text((sc(CX1), sc(y + 24)), on_summary, font=ftv, fill=on_color, anchor="rm")
+    y += 48 + 20
+
+    # 5. Пропорційна 24-годинна шкала
+    bar_h = 24
+    gap = 4
+    total_bar_w = CONTENT_W
+    for idx, slot in enumerate(timeline):
+        x0 = CX0 + (slot['start'] / 1440.0) * total_bar_w
+        x1 = CX0 + (slot['end'] / 1440.0) * total_bar_w
+        if idx > 0:
+            x0 += gap / 2
+        if idx < len(timeline) - 1:
+            x1 -= gap / 2
+        seg_color = GREEN_SOLID if slot['type'] == 'on' else RED_SOLID
+        # Плавні заокруглення по краях шкали та легкі всередині
+        r = 10 if (idx == 0 or idx == len(timeline) - 1) else 4
+        draw.rounded_rectangle([sc(x0), sc(y), sc(x1), sc(y + bar_h)], radius=sc(r), fill=seg_color)
+    y += bar_h + 28
+
+    # 6. Рядки розкладу з пілюлями часу
+    pill_w = 204
+    pill_h = 44
+    for slot in timeline:
+        s_str = format_time_display(slot['start'])
+        e_str = "00:00" if slot['end'] == 1440 else format_time_display(slot['end'])
+        time_range = f"{s_str}–{e_str}"
+        dur_words = format_duration_words_ua(slot['start'], slot['end'])
+        status_word = "Увімкнено" if slot['type'] == 'on' else "Вимкнено"
+        p_bg = GREEN_PILL_BG if slot['type'] == 'on' else RED_PILL_BG
+        p_fg = GREEN_PILL_TEXT if slot['type'] == 'on' else RED_PILL_TEXT
+
+        py = y + (row_h - pill_h) / 2
+        draw.rounded_rectangle(
+            [sc(CX0), sc(py), sc(CX0 + pill_w), sc(py + pill_h)],
+            radius=sc(pill_h / 2), fill=p_bg
+        )
+        draw.text((sc(CX0 + pill_w / 2), sc(py + pill_h / 2)), time_range, font=fp, fill=p_fg, anchor="mm")
+        draw.text((sc(CX0 + pill_w + 26), sc(y + row_h / 2)), f"{dur_words} · {status_word}", font=fr, fill=TEXT_SEC, anchor="lm")
+        y += row_h
+
+    # 7. Перехід на завтра (якщо є)
+    if has_next:
+        y += 26
+        draw.line([(sc(CX0), sc(y)), (sc(CX1), sc(y))], fill=DIVIDER, width=sc(2))
+        y += 2 + 28
+        _draw_turn_arrow(draw, sc(CX0), sc(y + 6), sc(32), TEXT_DARK)
+        draw.text((sc(CX0 + 44), sc(y + 22)), "Перехід на завтра", font=fn, fill=TEXT_DARK, anchor="lm")
+        y += 46 + 24
+
+        for slot in continuations:
+            cont_end_min = min(slot['continues_to'], 2880)
+            cont_end_str = "00:00" if cont_end_min == 2880 else format_time_display(cont_end_min)
+            cont_range = f"00:00–{cont_end_str}"
+            cont_dur = format_duration_words_ua(1440, cont_end_min)
+
+            py = y + (row_h - pill_h) / 2
+            draw.rounded_rectangle(
+                [sc(CX0), sc(py), sc(CX0 + pill_w), sc(py + pill_h)],
+                radius=sc(pill_h / 2), fill=RED_PILL_BG
+            )
+            draw.text((sc(CX0 + pill_w / 2), sc(py + pill_h / 2)), cont_range, font=fp, fill=RED_PILL_TEXT, anchor="mm")
+            draw.text((sc(CX1), sc(y + row_h / 2)), f"Вимкнено · {cont_dur}", font=fr, fill=TEXT_SEC, anchor="rm")
+            y += row_h
+    else:
+        y += 10
+
+    # 8. Нижня картка посилання на сайт
+    y += 22
+    link_h = 118
+    draw.rounded_rectangle(
+        [sc(CX0), sc(y), sc(CX1), sc(y + link_h)],
+        radius=sc(22), fill=BG_SUB
+    )
+    draw.text((sc(CX0 + 28), sc(y + 42)), "Повний графік", font=flt, fill=TEXT_DARK, anchor="lm")
+    draw.text((sc(CX0 + 28), sc(y + 82)), site_display, font=flu, fill=TEXT_MUTED, anchor="lm")
+    _draw_external_icon(draw, sc(CX1 - 60), sc(y + 43), sc(32), TEXT_MUTED)
+
+    # Даунсемплінг LANCZOS для ідеальної різкості
+    img_final = img.resize((W, total_h), Image.Resampling.LANCZOS)
+    buf = io.BytesIO()
+    img_final.save(buf, format="PNG", optimize=True)
+    return buf.getvalue()
+
 def send_daily_schedule_summary(now: datetime, merged_events):
-    """Раз на добу після опівночі (00:00–06:00) надсилає повний графік вкл/викл на сьогодні (00:00–24:00) без літератури та зайвого."""
+    """Раз на добу після опівночі (00:00–06:00) надсилає картку графіка на сьогодні (00:00–24:00) PNG-зображенням із пам'яті (з текстовим фолбеком)."""
     today_key = f"daily_schedule_{now.strftime('%Y-%m-%d')}"
     state = load_weather_state()
     if state.get(today_key):
@@ -276,31 +602,56 @@ def send_daily_schedule_summary(now: datetime, merged_events):
     if last < 1440:
         timeline.append({'start': last, 'end': 1440, 'type': 'on', 'continues_to': None})
 
-    date_label = format_date_ua(now)
-    header = (
-        f"⚡ *Ульянівська підстанція · Черга {escape_markdown_v2(CYCLIC_QUEUE)}*"
-        if BOT_MODE == "cyclic"
-        else "⚡ *Черга 6\\.2*"
-    )
+    substation_name = "Ульянівська підстанція" if BOT_MODE == "cyclic" else "Графік погодинних відключень"
+    queue_name = f"Черга {CYCLIC_QUEUE}" if BOT_MODE == "cyclic" else "Черга 6.2"
+    site_plain_url = "https://mixaua.github.io/Grafik"
+    site_display = "mixaua.github.io/Grafik"
 
-    lines = []
-    for slot in timeline:
-        s_str = format_time_display(slot['start'])
-        e_str = "00:00" if slot['end'] == 1440 else format_time_display(slot['end'])
-        dur = calculate_duration_from_min(slot['start'], slot['end'])
-        icon = "💡" if slot['type'] == 'on' else "⚡"
-        status_label = "світло є" if slot['type'] == 'on' else "немає світла"
-        extra = ""
-        if slot['continues_to']:
-            extra = f", далі до {format_time_display(slot['continues_to'])}"
-        lines.append(
-            f"{icon} {escape_markdown_v2(s_str)} \\- {escape_markdown_v2(e_str)} "
-            f"\\({escape_markdown_v2(dur + extra)}\\) — {escape_markdown_v2(status_label)}"
+    sent_ok = False
+    try:
+        png_bytes = render_daily_schedule_card(now, timeline, substation_name, queue_name, site_display)
+        caption = f"📅 *{escape_markdown_v2(format_date_card_ua(now))}* · {escape_markdown_v2(queue_name)}"
+        sent_ok = send_telegram_photo(
+            png_bytes,
+            caption=caption,
+            button_text="Повний графік ↗",
+            button_url=site_plain_url,
         )
+    except Exception as e:
+        print(f"⚠️ Не вдалося згенерувати/надіслати PNG-картку: {e}")
 
-    body = "\n".join(lines)
-    msg = f"📅 *Графік на сьогодні — {date_label}*\n{header}\n\n{body}"
-    if send_telegram_message(msg):
+    # Текстовий фолбек, якщо Pillow недоступний або sendPhoto не пройшов
+    if not sent_ok:
+        date_label = format_date_ua(now)
+        header = (
+            f"⚡ *Ульянівська підстанція · Черга {escape_markdown_v2(CYCLIC_QUEUE)}*"
+            if BOT_MODE == "cyclic"
+            else "⚡ *Черга 6\\.2*"
+        )
+        lines = []
+        for slot in timeline:
+            s_str = format_time_display(slot['start'])
+            e_str = "00:00" if slot['end'] == 1440 else format_time_display(slot['end'])
+            dur = calculate_duration_from_min(slot['start'], slot['end'])
+            icon = "⬜" if slot['type'] == 'on' else "⬛"
+            status_label = "увімкнено" if slot['type'] == 'on' else "вимкнено"
+            lines.append(
+                f"{icon} {escape_markdown_v2(s_str)} \\- {escape_markdown_v2(e_str)} "
+                f"\\({escape_markdown_v2(dur)}\\) — {escape_markdown_v2(status_label)}"
+            )
+            if slot['continues_to']:
+                cont_end_min = min(slot['continues_to'], 2880)
+                cont_end_str = "00:00" if cont_end_min == 2880 else format_time_display(cont_end_min)
+                cont_dur = calculate_duration_from_min(1440, cont_end_min)
+                lines.append(
+                    f"↪ завтра: 00:00 \\- {escape_markdown_v2(cont_end_str)} "
+                    f"\\({escape_markdown_v2(cont_dur)}\\) — вимкнено"
+                )
+        body = "\n".join(lines)
+        msg = f"📅 *Графік на сьогодні — {date_label}*\n{header}\n\n{body}\n\n📊 *Графік:* {SITE_URL}"
+        sent_ok = send_telegram_message(msg)
+
+    if sent_ok:
         state[today_key] = True
         save_weather_state(state)
         print(f"✅ Короткий графік на {now.strftime('%Y-%m-%d')} надіслано.")

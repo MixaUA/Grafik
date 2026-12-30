@@ -27,8 +27,9 @@ jobs:
 
       - name: Install dependencies
         run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends fonts-liberation || true
           python -m pip install --upgrade pip
-          pip install requests tzdata
+          pip install requests tzdata pillow
 
       - name: Run Notification Script
         env:
