@@ -3,6 +3,7 @@ import json
 import requests
 import re
 import time
+import random
 import hashlib
 import difflib
 import html as html_lib
@@ -317,6 +318,19 @@ def get_latest_messages(channel_url="https://t.me/s/suspilnesumy"):
         return extracted_msgs
     except Exception: return []
 
+NEWS_INTROS = [
+    "Бігав мережею і знайшов для вас свіже оновлення:",
+    "Пробігав повз офіційні канали — тримайте важливу інформацію:",
+    "Зазирнув у стрічку новин, а там нове повідомлення по світлу:",
+    "Перевірив офіційні джерела — ось що важливо знати зараз:",
+    "Щойно натрапив на свіжу новину про енергетику. Ділюся з вами:",
+    "Трохи помоніторив мережу, щоб ви не пропустили головного:",
+    "Ваш бот на зв'язку — приніс свіже повідомлення з офіційних каналів:",
+    "Швидко переглянув новини — з'явилася актуальна інформація:",
+    "Забіг перевірити, як справи зі світлом, і знайшов ось це:",
+    "Тримайте коротке оновлення, яке щойно з'явилося в мережі:",
+]
+
 def send_to_telegram(text, img_url=None, source_label="Суспільне Суми", html_text=None):
     """Відправляє текстову новину або новину з фото в телеграм канал (зі збереженням HTML-розмітки і plain-фолбеком)."""
     bot_token = os.environ.get('TELEGRAM_TOKEN')
@@ -325,12 +339,15 @@ def send_to_telegram(text, img_url=None, source_label="Суспільне Сум
         print("⚠️ Не знайдено TELEGRAM_TOKEN або TELEGRAM_CHAT_ID в оточенні.")
         return False
 
-    # Обов'язкове додавання джерела (без посилання)
+    # Дружнє вступне повідомлення від бота + обов'язкове джерело (без посилання)
+    intro = random.choice(NEWS_INTROS)
+    prefix_plain = f"🤖 {intro}\n\n"
+    prefix_html = f"<i>🤖 {html_lib.escape(intro, quote=False)}</i>\n\n"
     suffix_plain = f"\n\nДжерело: {source_label}"
     suffix_html = f"\n\nДжерело: {html_lib.escape(source_label, quote=False)}"
-    full_plain = f"{text}{suffix_plain}"
+    full_plain = f"{prefix_plain}{text}{suffix_plain}"
     use_html = bool(html_text)
-    full_html = f"{html_text}{suffix_html}" if use_html else ""
+    full_html = f"{prefix_html}{html_text}{suffix_html}" if use_html else ""
 
     try:
         # Telegram обмежує caption до фото 1024 символами — довгі пости шлемо текстом
@@ -364,8 +381,8 @@ def send_to_telegram(text, img_url=None, source_label="Суспільне Сум
             print(f"⚠️ Telegram помилка sendMessage (HTML): {response.status_code} — пробую plain text")
 
         if len(full_plain) > 4096:
-            max_body = 4096 - len(suffix_plain) - 3
-            full_plain = f"{text[:max_body]}...{suffix_plain}"
+            max_body = 4096 - len(prefix_plain) - len(suffix_plain) - 3
+            full_plain = f"{prefix_plain}{text[:max_body]}...{suffix_plain}"
 
         payload = {'chat_id': chat_id, 'text': full_plain}
         response = requests.post(url, json=payload, timeout=15)
