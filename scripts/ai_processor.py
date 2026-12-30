@@ -5,9 +5,10 @@ import re
 import time
 import hashlib
 import difflib
+import html as html_lib
 from google import genai
 from google.genai import types
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, NavigableString, Tag
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -207,8 +208,47 @@ def apply_gav_signal(db, signal, kyiv_now, reason="", cleared_by=""):
         print("✅ Прапорець ГАВ скинуто.")
     return changed
 
+def _render_tg_html_node(node):
+    """Конвертує HTML-вузол з t.me/s/ у чистий Telegram HTML без розривів після емодзі та inline-тегів."""
+    if isinstance(node, NavigableString):
+        return html_lib.escape(str(node), quote=False)
+    if not isinstance(node, Tag):
+        return ""
+
+    name = (node.name or "").lower()
+    if name == "br":
+        return "\n"
+
+    classes = node.get("class") or []
+    if "emoji" in classes or name == "tg-emoji":
+        return html_lib.escape(node.get_text(separator=""), quote=False)
+
+    inner = "".join(_render_tg_html_node(child) for child in node.children)
+    if name in ("b", "strong"):
+        return f"<b>{inner}</b>" if inner.strip() else inner
+    if name in ("i", "em"):
+        return f"<i>{inner}</i>" if inner.strip() else inner
+    if name in ("u", "ins"):
+        return f"<u>{inner}</u>" if inner.strip() else inner
+    if name in ("s", "del"):
+        return f"<s>{inner}</s>" if inner.strip() else inner
+    if name == "code":
+        return f"<code>{inner}</code>" if inner.strip() else inner
+    if name == "pre":
+        return f"<pre>{inner}</pre>" if inner.strip() else inner
+    # Для <a>, <span>, <div> тощо просто повертаємо вміст без примусових \n
+    return inner
+
+def _cleanup_formatted_text(s):
+    """Нормалізує переноси рядків та прибирає зайві пробіли по краях рядків, зберігаючи абзаци."""
+    s = s.replace("\r\n", "\n").replace("\r", "\n")
+    s = re.sub(r'[ \t]+\n', '\n', s)
+    s = re.sub(r'\n[ \t]+', '\n', s)
+    s = re.sub(r'\n{3,}', '\n\n', s)
+    return s.strip()
+
 def extract_data_from_msg(msg):
-    """Витягує власний текст (без reply-цитат), URL фото та URL повідомлення Telegram. Відео — ігнорує."""
+    """Витягує власний текст (без reply-цитат), чистий Telegram HTML, URL фото та URL повідомлення. Відео — ігнорує."""
     raw_text_area = None
     for candidate in msg.find_all('div', class_='tgme_widget_message_text'):
         if candidate.find_parent(class_='tgme_widget_message_reply') is None:
@@ -228,13 +268,18 @@ def extract_data_from_msg(msg):
     
     msg_url = link_area.get('href') if link_area else None
     text = ""
+    html_text = ""
     if raw_text_area is not None:
         # Працюємо з копією HTML-вузла та вирізаємо цитати/відповіді на старі дописи
         text_clone = BeautifulSoup(str(raw_text_area), 'html.parser')
         for quoted in text_clone.select('.tgme_widget_message_reply, blockquote, q'):
             quoted.decompose()
-        text = text_clone.get_text(separator='\n').strip()
-        text = re.sub(r'\n{3,}', '\n\n', text)
+        root_div = text_clone.find('div', class_='tgme_widget_message_text') or text_clone
+        html_text = _cleanup_formatted_text(_render_tg_html_node(root_div))
+        # Чистий текст для ключових слів, дедуплікації та fallback (без розриву емодзі!)
+        for br in root_div.find_all('br'):
+            br.replace_with('\n')
+        text = _cleanup_formatted_text(root_div.get_text(separator=''))
     img_url = None
 
     # Завантажуємо картинку тільки якщо це не відео
@@ -245,7 +290,13 @@ def extract_data_from_msg(msg):
             img_url = match.group(1)
             if img_url.startswith('//'): img_url = 'https:' + img_url
 
-    return {"url": img_url, "text": text, "msg_url": msg_url, "post_id": extract_post_id(msg_url)}
+    return {
+        "url": img_url,
+        "text": text,
+        "html_text": html_text,
+        "msg_url": msg_url,
+        "post_id": extract_post_id(msg_url),
+    }
 
 def get_latest_messages(channel_url="https://t.me/s/suspilnesumy"):
     """Збирає останні повідомлення з Telegram-каналу для аналізу новин та графіків"""
@@ -266,8 +317,8 @@ def get_latest_messages(channel_url="https://t.me/s/suspilnesumy"):
         return extracted_msgs
     except Exception: return []
 
-def send_to_telegram(text, img_url=None, source_label="Суспільне Суми"):
-    """Відправляє текстову новину або новину з фото в телеграм канал. Повертає True при успіху."""
+def send_to_telegram(text, img_url=None, source_label="Суспільне Суми", html_text=None):
+    """Відправляє текстову новину або новину з фото в телеграм канал (зі збереженням HTML-розмітки і plain-фолбеком)."""
     bot_token = os.environ.get('TELEGRAM_TOKEN')
     chat_id = os.environ.get('TELEGRAM_CHAT_ID')
     if not bot_token or not chat_id:
@@ -275,16 +326,26 @@ def send_to_telegram(text, img_url=None, source_label="Суспільне Сум
         return False
 
     # Обов'язкове додавання джерела (без посилання)
-    suffix = f"\n\nДжерело: {source_label}"
-    full_text = f"{text}{suffix}"
+    suffix_plain = f"\n\nДжерело: {source_label}"
+    suffix_html = f"\n\nДжерело: {html_lib.escape(source_label, quote=False)}"
+    full_plain = f"{text}{suffix_plain}"
+    use_html = bool(html_text)
+    full_html = f"{html_text}{suffix_html}" if use_html else ""
 
     try:
         # Telegram обмежує caption до фото 1024 символами — довгі пости шлемо текстом
-        if img_url and len(full_text) <= 1024:
+        if img_url and len(full_plain) <= 1024:
             img_resp = requests.get(img_url, timeout=15)
             if img_resp.ok:
                 url = f"https://api.telegram.org/bot{bot_token}/sendPhoto"
-                payload = {'chat_id': chat_id, 'caption': full_text}
+                if use_html and len(full_html) <= 1024:
+                    payload = {'chat_id': chat_id, 'caption': full_html, 'parse_mode': 'HTML'}
+                    files = {'photo': ('image.jpg', img_resp.content, 'image/jpeg')}
+                    response = requests.post(url, data=payload, files=files, timeout=20)
+                    if response.ok:
+                        return True
+                    print(f"⚠️ Telegram помилка sendPhoto (HTML): {response.status_code} — пробую plain text")
+                payload = {'chat_id': chat_id, 'caption': full_plain}
                 files = {'photo': ('image.jpg', img_resp.content, 'image/jpeg')}
                 response = requests.post(url, data=payload, files=files, timeout=20)
                 if response.ok:
@@ -294,12 +355,19 @@ def send_to_telegram(text, img_url=None, source_label="Суспільне Сум
             else:
                 print(f"⚠️ Не вдалося завантажити фото ({img_resp.status_code}), надсилаю текстом.")
 
-        if len(full_text) > 4096:
-            max_body = 4096 - len(suffix) - 3
-            full_text = f"{text[:max_body]}...{suffix}"
-
         url = f"https://api.telegram.org/bot{bot_token}/sendMessage"
-        payload = {'chat_id': chat_id, 'text': full_text}
+        if use_html and len(full_html) <= 4096:
+            payload = {'chat_id': chat_id, 'text': full_html, 'parse_mode': 'HTML'}
+            response = requests.post(url, json=payload, timeout=15)
+            if response.ok:
+                return True
+            print(f"⚠️ Telegram помилка sendMessage (HTML): {response.status_code} — пробую plain text")
+
+        if len(full_plain) > 4096:
+            max_body = 4096 - len(suffix_plain) - 3
+            full_plain = f"{text[:max_body]}...{suffix_plain}"
+
+        payload = {'chat_id': chat_id, 'text': full_plain}
         response = requests.post(url, json=payload, timeout=15)
 
         if not response.ok:
@@ -361,7 +429,7 @@ def main():
             to_send = list(reversed(pending_news[:3]))
             for msg in to_send:
                 print(f"📰 Знайдено важливу новину про енергетику! Пересилаю...")
-                if send_to_telegram(msg["text"], msg["url"], source_label="Суспільне Суми"):
+                if send_to_telegram(msg["text"], msg["url"], source_label="Суспільне Суми", html_text=msg.get("html_text")):
                     record_sent_news(db, msg["text"], post_id=msg.get("post_id"), source="suspilne")
                     sent_history = db.get("sent_news_history", [])
                     gav_signal = detect_gav_signal(msg["text"])
@@ -409,7 +477,7 @@ def main():
             if pending_ue:
                 for msg in reversed(pending_ue[:2]):
                     print("⚡ Знайдено релевантне повідомлення НЕК «Укренерго»! Пересилаю...")
-                    if send_to_telegram(msg["text"], msg["url"], source_label="НЕК «Укренерго»"):
+                    if send_to_telegram(msg["text"], msg["url"], source_label="НЕК «Укренерго»", html_text=msg.get("html_text")):
                         record_sent_news(db, msg["text"], post_id=msg.get("post_id"), source="ukrenergo")
                         sent_history = db.get("sent_news_history", [])
                         if msg["msg_url"]:
