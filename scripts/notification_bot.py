@@ -344,14 +344,18 @@ def _draw_plug_icon(draw, x, y, s, color):
     # cord
     draw.line([(x + 0.50 * s, y + 0.72 * s), (x + 0.50 * s, y + 0.95 * s)], fill=color, width=w)
 
-def _draw_turn_arrow(draw, x, y, s, color):
-    w = max(2, int(round(s * 0.12)))
-    draw.line([(x + 0.18 * s, y + 0.18 * s), (x + 0.18 * s, y + 0.58 * s)], fill=color, width=w)
-    draw.line([(x + 0.18 * s, y + 0.58 * s), (x + 0.78 * s, y + 0.58 * s)], fill=color, width=w)
-    draw.line([(x + 0.58 * s, y + 0.38 * s), (x + 0.80 * s, y + 0.58 * s)], fill=color, width=w)
-    draw.line([(x + 0.58 * s, y + 0.78 * s), (x + 0.80 * s, y + 0.58 * s)], fill=color, width=w)
+def _fmt_bar_dur(start_m, end_m):
+    total = end_m - start_m
+    h, m = divmod(total, 60)
+    if m == 0:
+        return f"{h} год"
+    if h == 0:
+        return f"{m} хв"
+    if m == 30:
+        return f"{h},5 год"
+    return f"{h}г {m}хв"
 
-def render_daily_schedule_card(now: datetime, timeline, substation_name: str, queue_name: str, site_display: str) -> bytes:
+def render_daily_schedule_card(now: datetime, timeline, substation_name: str, queue_name: str, site_display: str, preview_days=None) -> bytes:
     """Генерує легку JPEG-картку графіка в пам'яті (BytesIO), не зберігаючи файли на диск."""
     from PIL import Image, ImageDraw
 
@@ -364,8 +368,8 @@ def render_daily_schedule_card(now: datetime, timeline, substation_name: str, qu
     CX0 = PAD_OUTER + CARD_PAD_X
     CX1 = W - PAD_OUTER - CARD_PAD_X
 
-    continuations = [s for s in timeline if s.get('continues_to')]
-    has_next = len(continuations) > 0
+    preview_days = preview_days or []
+    has_preview = len(preview_days) > 0
 
     # Кольори
     BG_OUTER = "#F2F4F7"
@@ -387,6 +391,16 @@ def render_daily_schedule_card(now: datetime, timeline, substation_name: str, qu
     # Розрахунок висоти картки
     row_h = 62
     link_h = 68
+    preview_item_h = 34 + 12 + 44  # date line + gap + bar
+    preview_gap_h = 24
+    preview_block_h = (
+        24 + 2 + 24
+        + len(preview_days) * preview_item_h
+        + (len(preview_days) - 1) * preview_gap_h
+        + 6
+        if has_preview
+        else 10
+    )
     total_h = (
         PAD_OUTER
         + CARD_PAD_TOP
@@ -403,8 +417,8 @@ def render_daily_schedule_card(now: datetime, timeline, substation_name: str, qu
         + 24   # proportional timeline bar
         + 28
         + len(timeline) * row_h
-        + (26 + 2 + 28 + 46 + 18 + len(continuations) * row_h if has_next else 10)
-        + 22
+        + preview_block_h
+        + 24
         + link_h  # simple footer with site URL only
         + CARD_PAD_BOTTOM
         + PAD_OUTER
@@ -427,7 +441,8 @@ def render_daily_schedule_card(now: datetime, timeline, substation_name: str, qu
     ftv = _load_card_font(sc(34), bold=True)
     fp = _load_card_font(sc(24), bold=True)
     fr = _load_card_font(sc(28), bold=False)
-    fn = _load_card_font(sc(32), bold=True)
+    fpd = _load_card_font(sc(26), bold=True)
+    fbar = _load_card_font(sc(21), bold=True)
     flu = _load_card_font(sc(25), bold=False)
 
     # Головна біла картка
@@ -537,32 +552,43 @@ def render_daily_schedule_card(now: datetime, timeline, substation_name: str, qu
         draw.text((sc(CX0 + pill_w + 26), sc(y + row_h / 2)), f"{dur_words} · {status_word}", font=fr, fill=TEXT_SEC, anchor="lm")
         y += row_h
 
-    # 7. Перехід на завтра (якщо є)
-    if has_next:
-        y += 26
+    # 7. Анонс наступних 2 днів (дата + кольорова шкала з годинами всередині)
+    if has_preview:
+        y += 24
         draw.line([(sc(CX0), sc(y)), (sc(CX1), sc(y))], fill=DIVIDER, width=sc(2))
-        y += 2 + 28
-        _draw_turn_arrow(draw, sc(CX0), sc(y + 6), sc(32), TEXT_DARK)
-        draw.text((sc(CX0 + 44), sc(y + 22)), "Перехід на завтра", font=fn, fill=TEXT_DARK, anchor="lm")
-        y += 46 + 18
+        y += 2 + 24
 
-        for slot in continuations:
-            cont_end_min = min(slot['continues_to'], 2880)
-            cont_end_str = "00:00" if cont_end_min == 2880 else format_time_display(cont_end_min)
-            cont_range = f"00:00–{cont_end_str}"
+        p_bar_h = 44
+        for p_idx, (p_dt, p_timeline) in enumerate(preview_days):
+            draw.text((sc(CX0), sc(y + 17)), format_date_card_ua(p_dt), font=fpd, fill=TEXT_DARK, anchor="lm")
+            y += 34 + 12
 
-            py = y + (row_h - pill_h) / 2
-            draw.rounded_rectangle(
-                [sc(CX0), sc(py), sc(CX0 + pill_w), sc(py + pill_h)],
-                radius=sc(pill_h / 2), fill=RED_PILL_BG
-            )
-            draw.text((sc(CX0 + pill_w / 2), sc(py + pill_h / 2)), cont_range, font=fp, fill=RED_PILL_TEXT, anchor="mm")
-            y += row_h
+            for idx, slot in enumerate(p_timeline):
+                x0 = CX0 + (slot['start'] / 1440.0) * total_bar_w
+                x1 = CX0 + (slot['end'] / 1440.0) * total_bar_w
+                if idx > 0:
+                    x0 += gap / 2
+                if idx < len(p_timeline) - 1:
+                    x1 -= gap / 2
+                seg_color = GREEN_SOLID if slot['type'] == 'on' else RED_SOLID
+                r = 12 if (idx == 0 or idx == len(p_timeline) - 1) else 5
+                draw.rounded_rectangle([sc(x0), sc(y), sc(x1), sc(y + p_bar_h)], radius=sc(r), fill=seg_color)
+
+                label = _fmt_bar_dur(slot['start'], slot['end'])
+                tb = draw.textbbox((0, 0), label, font=fbar)
+                tw = (tb[2] - tb[0]) / S
+                if tw <= (x1 - x0) - 14:
+                    draw.text((sc((x0 + x1) / 2), sc(y + p_bar_h / 2)), label, font=fbar, fill="#FFFFFF", anchor="mm")
+
+            y += p_bar_h
+            if p_idx < len(preview_days) - 1:
+                y += preview_gap_h
+        y += 6
     else:
         y += 10
 
     # 8. Нижня плашка — лише адреса сайту (клікабельна кнопка під фото в Telegram)
-    y += 22
+    y += 24
     draw.rounded_rectangle(
         [sc(CX0), sc(y), sc(CX1), sc(y + link_h)],
         radius=sc(18), fill=BG_SUB
@@ -575,34 +601,44 @@ def render_daily_schedule_card(now: datetime, timeline, substation_name: str, qu
     img_final.save(buf, format="JPEG", quality=92, optimize=True, progressive=True, subsampling=0)
     return buf.getvalue()
 
+def _build_day_timeline(merged_events, day_offset=0):
+    """Будує суцільну 24-годинну шкалу вкл/викл для доби day_offset (0 = сьогодні, 1 = завтра, ...)."""
+    win_start = day_offset * 1440
+    win_end = win_start + 1440
+    day_off = []
+    for ev in merged_events:
+        if ev['start'] < win_end and ev['end'] > win_start:
+            day_off.append({
+                'start': max(win_start, ev['start']) - win_start,
+                'end': min(win_end, ev['end']) - win_start,
+                'continues_to': (ev['end'] - win_start) if ev['end'] > win_end else None,
+            })
+    day_off.sort(key=lambda x: x['start'])
+
+    tl = []
+    last = 0
+    for off in day_off:
+        if off['start'] > last:
+            tl.append({'start': last, 'end': off['start'], 'type': 'on', 'continues_to': None})
+        tl.append({'start': off['start'], 'end': off['end'], 'type': 'off', 'continues_to': off['continues_to']})
+        last = off['end']
+    if last < 1440:
+        tl.append({'start': last, 'end': 1440, 'type': 'on', 'continues_to': None})
+    return tl
+
 def send_daily_schedule_summary(now: datetime, merged_events):
-    """Раз на добу після опівночі (00:00–06:00) надсилає картку графіка на сьогодні (00:00–24:00) PNG-зображенням із пам'яті (з текстовим фолбеком)."""
+    """Раз на добу після опівночі (00:00–08:00) надсилає картку графіка на сьогодні + анонс 2 наступних діб (з текстовим фолбеком)."""
     today_key = f"daily_schedule_{now.strftime('%Y-%m-%d')}"
     state = load_weather_state()
     if state.get(today_key):
         return
 
-    # Обрізаємо події в межах поточної доби [0, 1440], як на сайті, зберігаючи позначку про продовження після 00:00
-    today_off = []
-    for ev in merged_events:
-        if ev['start'] < 1440 and ev['end'] > 0:
-            today_off.append({
-                'start': max(0, ev['start']),
-                'end': min(1440, ev['end']),
-                'continues_to': ev['end'] if ev['end'] > 1440 else None,
-            })
-    today_off.sort(key=lambda x: x['start'])
-
-    # Формуємо суцільну шкалу 00:00–24:00 (вкл / викл)
-    timeline = []
-    last = 0
-    for off in today_off:
-        if off['start'] > last:
-            timeline.append({'start': last, 'end': off['start'], 'type': 'on', 'continues_to': None})
-        timeline.append({'start': off['start'], 'end': off['end'], 'type': 'off', 'continues_to': off['continues_to']})
-        last = off['end']
-    if last < 1440:
-        timeline.append({'start': last, 'end': 1440, 'type': 'on', 'continues_to': None})
+    timeline = _build_day_timeline(merged_events, 0)
+    preview_offsets = (1, 2) if BOT_MODE == "cyclic" else (1,)
+    preview_days = [
+        (now + timedelta(days=d_off), _build_day_timeline(merged_events, d_off))
+        for d_off in preview_offsets
+    ]
 
     substation_name = "Ульянівська підстанція" if BOT_MODE == "cyclic" else "Графік погодинних відключень"
     queue_name = f"Черга {CYCLIC_QUEUE}" if BOT_MODE == "cyclic" else "Черга 6.2"
@@ -611,16 +647,18 @@ def send_daily_schedule_summary(now: datetime, merged_events):
 
     sent_ok = False
     try:
-        png_bytes = render_daily_schedule_card(now, timeline, substation_name, queue_name, site_display)
+        img_bytes = render_daily_schedule_card(
+            now, timeline, substation_name, queue_name, site_display, preview_days=preview_days
+        )
         caption = f"📅 *{escape_markdown_v2(format_date_card_ua(now))}* · {escape_markdown_v2(queue_name)}"
         sent_ok = send_telegram_photo(
-            png_bytes,
+            img_bytes,
             caption=caption,
             button_text="Повний графік ↗",
             button_url=site_plain_url,
         )
     except Exception as e:
-        print(f"⚠️ Не вдалося згенерувати/надіслати PNG-картку: {e}")
+        print(f"⚠️ Не вдалося згенерувати/надіслати картку: {e}")
 
     # Текстовий фолбек, якщо Pillow недоступний або sendPhoto не пройшов
     if not sent_ok:
@@ -1629,7 +1667,7 @@ def run_bot():
         print(f"  - {format_time_display(ev['start'])} -> {format_time_display(ev['end'])}")
     print("--------------------------------")
 
-    if 0 <= now_h < 6:
+    if 0 <= now_h < 8:
         send_daily_schedule_summary(now, merged)
 
     sent = False
