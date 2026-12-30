@@ -182,7 +182,7 @@ def send_telegram_photo(png_bytes, caption=None, button_text=None, button_url=No
         data['reply_markup'] = json.dumps({
             'inline_keyboard': [[{'text': button_text, 'url': button_url}]]
         })
-    files = {'photo': ('schedule.png', png_bytes, 'image/png')}
+    files = {'photo': ('schedule.jpg', png_bytes, 'image/jpeg')}
     response = requests.post(url, data=data, files=files)
     if not response.ok:
         print(f"⚠️ Telegram sendPhoto відповів помилкою: {response.status_code} — {response.text}")
@@ -351,18 +351,8 @@ def _draw_turn_arrow(draw, x, y, s, color):
     draw.line([(x + 0.58 * s, y + 0.38 * s), (x + 0.80 * s, y + 0.58 * s)], fill=color, width=w)
     draw.line([(x + 0.58 * s, y + 0.78 * s), (x + 0.80 * s, y + 0.58 * s)], fill=color, width=w)
 
-def _draw_external_icon(draw, x, y, s, color):
-    w = max(2, int(round(s * 0.095)))
-    draw.rounded_rectangle(
-        [x + 0.10 * s, y + 0.26 * s, x + 0.74 * s, y + 0.90 * s],
-        radius=int(s * 0.10), outline=color, width=w
-    )
-    draw.line([(x + 0.48 * s, y + 0.52 * s), (x + 0.88 * s, y + 0.12 * s)], fill=color, width=w)
-    draw.line([(x + 0.60 * s, y + 0.12 * s), (x + 0.88 * s, y + 0.12 * s)], fill=color, width=w)
-    draw.line([(x + 0.88 * s, y + 0.12 * s), (x + 0.88 * s, y + 0.40 * s)], fill=color, width=w)
-
 def render_daily_schedule_card(now: datetime, timeline, substation_name: str, queue_name: str, site_display: str) -> bytes:
-    """Генерує PNG-картку графіка в пам'яті (BytesIO), не зберігаючи файли на диск."""
+    """Генерує легку JPEG-картку графіка в пам'яті (BytesIO), не зберігаючи файли на диск."""
     from PIL import Image, ImageDraw
 
     W = 920
@@ -396,6 +386,7 @@ def render_daily_schedule_card(now: datetime, timeline, substation_name: str, qu
 
     # Розрахунок висоти картки
     row_h = 62
+    link_h = 68
     total_h = (
         PAD_OUTER
         + CARD_PAD_TOP
@@ -404,15 +395,17 @@ def render_daily_schedule_card(now: datetime, timeline, substation_name: str, qu
         + 56   # date
         + 28
         + 128  # substation box
-        + 34
-        + 48   # total ON summary
-        + 20
+        + 30
+        + 46   # total ON summary
+        + 10
+        + 46   # total OFF summary
+        + 22
         + 24   # proportional timeline bar
         + 28
         + len(timeline) * row_h
-        + (26 + 2 + 28 + 46 + 24 + len(continuations) * row_h if has_next else 10)
+        + (26 + 2 + 28 + 46 + 18 + len(continuations) * row_h if has_next else 10)
         + 22
-        + 118  # link card
+        + link_h  # simple footer with site URL only
         + CARD_PAD_BOTTOM
         + PAD_OUTER
     )
@@ -430,13 +423,12 @@ def render_daily_schedule_card(now: datetime, timeline, substation_name: str, qu
     fd = _load_card_font(sc(44), bold=True)
     fs = _load_card_font(sc(28), bold=True)
     fq = _load_card_font(sc(38), bold=True)
-    ftl = _load_card_font(sc(30), bold=True)
-    ftv = _load_card_font(sc(38), bold=True)
+    ftl = _load_card_font(sc(29), bold=True)
+    ftv = _load_card_font(sc(34), bold=True)
     fp = _load_card_font(sc(24), bold=True)
     fr = _load_card_font(sc(28), bold=False)
     fn = _load_card_font(sc(32), bold=True)
-    flt = _load_card_font(sc(29), bold=True)
-    flu = _load_card_font(sc(24), bold=False)
+    flu = _load_card_font(sc(25), bold=False)
 
     # Головна біла картка
     draw.rounded_rectangle(
@@ -474,23 +466,38 @@ def render_daily_schedule_card(now: datetime, timeline, substation_name: str, qu
     _draw_plug_icon(draw, sc(CX0 + 26), sc(y + 24), sc(30), "#374151")
     draw.text((sc(CX0 + 68), sc(y + 40)), substation_name, font=fs, fill=TEXT_DARK, anchor="lm")
     draw.text((sc(CX0 + 28), sc(y + 90)), queue_name, font=fq, fill=TEXT_DARK, anchor="lm")
-    y += sub_h + 34
+    y += sub_h + 30
 
-    # 4. Підсумок годин зі світлом
+    # 4. Підсумок годин зі світлом та без світла
     on_minutes = sum((s['end'] - s['start']) for s in timeline if s['type'] == 'on')
-    on_h, on_m = divmod(on_minutes, 60)
-    on_summary = f"{on_h} год" if on_m == 0 else (f"{on_m} хв" if on_h == 0 else f"{on_h} год {on_m} хв")
-    on_label = "Є світло" if on_minutes > 0 else "Світла немає"
-    on_color = GREEN_SOLID if on_minutes > 0 else RED_SOLID
+    off_minutes = 1440 - on_minutes
 
-    dot_r = 12
+    def _fmt_total(total_m):
+        hh, mm = divmod(total_m, 60)
+        if mm == 0:
+            return f"{hh} год"
+        if hh == 0:
+            return f"{mm} хв"
+        return f"{hh} год {mm} хв"
+
+    dot_r = 11
+    # Рядок: Є світло
     draw.rounded_rectangle(
         [sc(CX0), sc(y + 12), sc(CX0 + dot_r * 2), sc(y + 12 + dot_r * 2)],
-        radius=sc(7), fill=on_color
+        radius=sc(7), fill=GREEN_SOLID
     )
-    draw.text((sc(CX0 + 36), sc(y + 24)), on_label, font=ftl, fill=TEXT_DARK, anchor="lm")
-    draw.text((sc(CX1), sc(y + 24)), on_summary, font=ftv, fill=on_color, anchor="rm")
-    y += 48 + 20
+    draw.text((sc(CX0 + 34), sc(y + 23)), "Є світло", font=ftl, fill=TEXT_DARK, anchor="lm")
+    draw.text((sc(CX1), sc(y + 23)), _fmt_total(on_minutes), font=ftv, fill=GREEN_SOLID, anchor="rm")
+    y += 46 + 10
+
+    # Рядок: Немає світла
+    draw.rounded_rectangle(
+        [sc(CX0), sc(y + 12), sc(CX0 + dot_r * 2), sc(y + 12 + dot_r * 2)],
+        radius=sc(7), fill=RED_SOLID
+    )
+    draw.text((sc(CX0 + 34), sc(y + 23)), "Немає світла", font=ftl, fill=TEXT_DARK, anchor="lm")
+    draw.text((sc(CX1), sc(y + 23)), _fmt_total(off_minutes), font=ftv, fill=RED_SOLID, anchor="rm")
+    y += 46 + 22
 
     # 5. Пропорційна 24-годинна шкала
     bar_h = 24
@@ -537,13 +544,12 @@ def render_daily_schedule_card(now: datetime, timeline, substation_name: str, qu
         y += 2 + 28
         _draw_turn_arrow(draw, sc(CX0), sc(y + 6), sc(32), TEXT_DARK)
         draw.text((sc(CX0 + 44), sc(y + 22)), "Перехід на завтра", font=fn, fill=TEXT_DARK, anchor="lm")
-        y += 46 + 24
+        y += 46 + 18
 
         for slot in continuations:
             cont_end_min = min(slot['continues_to'], 2880)
             cont_end_str = "00:00" if cont_end_min == 2880 else format_time_display(cont_end_min)
             cont_range = f"00:00–{cont_end_str}"
-            cont_dur = format_duration_words_ua(1440, cont_end_min)
 
             py = y + (row_h - pill_h) / 2
             draw.rounded_rectangle(
@@ -551,26 +557,22 @@ def render_daily_schedule_card(now: datetime, timeline, substation_name: str, qu
                 radius=sc(pill_h / 2), fill=RED_PILL_BG
             )
             draw.text((sc(CX0 + pill_w / 2), sc(py + pill_h / 2)), cont_range, font=fp, fill=RED_PILL_TEXT, anchor="mm")
-            draw.text((sc(CX1), sc(y + row_h / 2)), f"Вимкнено · {cont_dur}", font=fr, fill=TEXT_SEC, anchor="rm")
             y += row_h
     else:
         y += 10
 
-    # 8. Нижня картка посилання на сайт
+    # 8. Нижня плашка — лише адреса сайту (клікабельна кнопка під фото в Telegram)
     y += 22
-    link_h = 118
     draw.rounded_rectangle(
         [sc(CX0), sc(y), sc(CX1), sc(y + link_h)],
-        radius=sc(22), fill=BG_SUB
+        radius=sc(18), fill=BG_SUB
     )
-    draw.text((sc(CX0 + 28), sc(y + 42)), "Повний графік", font=flt, fill=TEXT_DARK, anchor="lm")
-    draw.text((sc(CX0 + 28), sc(y + 82)), site_display, font=flu, fill=TEXT_MUTED, anchor="lm")
-    _draw_external_icon(draw, sc(CX1 - 60), sc(y + 43), sc(32), TEXT_MUTED)
+    draw.text((sc((CX0 + CX1) / 2), sc(y + link_h / 2)), site_display, font=flu, fill=TEXT_MUTED, anchor="mm")
 
-    # Даунсемплінг LANCZOS для ідеальної різкості
+    # Даунсемплінг LANCZOS + легкий прогресивний JPEG (subsampling=0 для чіткого кольорового тексту)
     img_final = img.resize((W, total_h), Image.Resampling.LANCZOS)
     buf = io.BytesIO()
-    img_final.save(buf, format="PNG", optimize=True)
+    img_final.save(buf, format="JPEG", quality=92, optimize=True, progressive=True, subsampling=0)
     return buf.getvalue()
 
 def send_daily_schedule_summary(now: datetime, merged_events):
