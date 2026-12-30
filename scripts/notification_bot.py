@@ -516,7 +516,7 @@ def render_daily_schedule_card(now: datetime, timeline, substation_name: str, qu
 
     # 5. Пропорційна 24-годинна шкала
     bar_h = 24
-    gap = 4
+    gap = 6
     total_bar_w = CONTENT_W
     for idx, slot in enumerate(timeline):
         x0 = CX0 + (slot['start'] / 1440.0) * total_bar_w
@@ -526,8 +526,7 @@ def render_daily_schedule_card(now: datetime, timeline, substation_name: str, qu
         if idx < len(timeline) - 1:
             x1 -= gap / 2
         seg_color = GREEN_SOLID if slot['type'] == 'on' else RED_SOLID
-        # Плавні заокруглення по краях шкали та легкі всередині
-        r = 10 if (idx == 0 or idx == len(timeline) - 1) else 4
+        r = min(10, (x1 - x0) / 2)
         draw.rounded_rectangle([sc(x0), sc(y), sc(x1), sc(y + bar_h)], radius=sc(r), fill=seg_color)
     y += bar_h + 28
 
@@ -571,7 +570,7 @@ def render_daily_schedule_card(now: datetime, timeline, substation_name: str, qu
                 if idx < len(p_timeline) - 1:
                     x1 -= gap / 2
                 seg_color = GREEN_SOLID if slot['type'] == 'on' else RED_SOLID
-                r = 12 if (idx == 0 or idx == len(p_timeline) - 1) else 5
+                r = min(12, (x1 - x0) / 2)
                 draw.rounded_rectangle([sc(x0), sc(y), sc(x1), sc(y + p_bar_h)], radius=sc(r), fill=seg_color)
 
                 label = _fmt_bar_dur(slot['start'], slot['end'])
