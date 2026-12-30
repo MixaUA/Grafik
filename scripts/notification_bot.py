@@ -2042,6 +2042,7 @@ def run_bot():
     if 0 <= now_h < 8:
         send_daily_schedule_summary(now, merged)
 
+    gav_status = get_gav_status()
     sent = False
     day_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
     for i, ev in enumerate(merged):
@@ -2053,6 +2054,9 @@ def run_bot():
                 sent = True
                 break
             elif 70 < diff <= 90:
+                if gav_status["active"]:
+                    print("ℹ️ Діють ГАВ — літературне повідомлення перед увімкненням пропущено.")
+                    break
                 quote = get_literature_tip("on")
                 if quote:
                     send_literature_notif(quote, "on", event_time=ev['end'], diff=diff)
@@ -2066,6 +2070,9 @@ def run_bot():
                 sent = True
                 break
             elif 70 < diff <= 90:
+                if gav_status["active"]:
+                    print("ℹ️ Діють ГАВ — літературне повідомлення перед вимкненням пропущено.")
+                    break
                 quote = get_literature_tip("off")
                 if quote:
                     send_literature_notif(quote, "off", event_time=ev['start'], diff=diff)
