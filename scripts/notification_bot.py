@@ -261,10 +261,10 @@ def send_literature_notif(quote, event_type, event_time=None, diff=None):
         time_line = f"\n⏰ *{ev_label} о {ev_time_str}* \\(через {remain_str}\\)"
     gav_line = ""
     if gav["active"]:
-        gav_line = f"\n\n⚠️ *Діють аварійні відключення \\(ГАВ\\)\\.*\n{escape_markdown_v2(OBL_GAV_QUEUE_NOTE)}"
+        gav_line = f"⚠️ *Увага\\! Діють аварійні відключення \\(ГАВ\\)\\.*\n{escape_markdown_v2(OBL_GAV_QUEUE_NOTE)}\n\n"
     disclaimer_line = f"\n\nℹ️ _{escape_markdown_v2(DISCLAIMER_TEXT)}_"
     msg = (
-        f"{title}{time_line}{gav_line}\n\n"
+        f"{gav_line}{title}{time_line}\n\n"
         f"🤖 _{escape_markdown_v2(greeting)}_\n\n"
         f"📖 *«{escape_markdown_v2(quote.get('text', ''))}»*\n\n"
         f"👤 *{escape_markdown_v2(quote.get('author', ''))}*\n"
@@ -428,7 +428,20 @@ def render_event_reminder_card(
 
     y = PAD_OUTER + CARD_PAD_TOP
 
-    # 1. Шапка
+    # 1. Блок ГАВ у самому верху (коли діють аварійні відключення)
+    if gav_active:
+        draw.rounded_rectangle(
+            [sc(CX0), sc(y), sc(CX1), sc(y + gav_box_h)],
+            radius=sc(18), fill=AMBER_BG, outline=AMBER_BORDER, width=sc(2)
+        )
+        draw.text((sc(CX0 + 24), sc(y + 28)), "Увага! Діють аварійні відключення (ГАВ)", font=fwarn_t, fill=AMBER_TEXT, anchor="lm")
+        gy = y + 58
+        for gline in gav_body_lines:
+            draw.text((sc(CX0 + 24), sc(gy)), gline, font=fwarn_b, fill=AMBER_TEXT, anchor="lm")
+            gy += 28
+        y += gav_box_h + gav_gap
+
+    # 2. Шапка
     _draw_bolt_icon(draw, sc(CX0), sc(y + 4), sc(30), BOLT_COLOR)
     draw.text((sc(CX0 + 38), sc(y + 20)), f"ЧЕРЕЗ {mins} ХВ", font=fe, fill="#2A2F36", anchor="lm")
 
@@ -442,25 +455,12 @@ def render_event_reminder_card(
     draw.text((sc(CX1 - bw / 2), sc(y + 1 + bh / 2)), badge_text, font=fb, fill=accent_fg, anchor="mm")
     y += 44 + 26
 
-    # 2. Великий час події + підстанція/черга
+    # 3. Великий час події + підстанція/черга
     headline_word = "Увімкнення" if event_type == "on" else "Вимкнення"
     draw.text((sc(CX0), sc(y + 28)), f"{headline_word} · {event_time_str}", font=fd, fill=TEXT_DARK, anchor="lm")
     y += 60 + 10
     draw.text((sc(CX0), sc(y + 16)), f"{substation_name} · {queue_name}", font=fs, fill=TEXT_SEC, anchor="lm")
     y += 36 + 24
-
-    # 3. Блок ГАВ (коли діють аварійні відключення)
-    if gav_active:
-        draw.rounded_rectangle(
-            [sc(CX0), sc(y), sc(CX1), sc(y + gav_box_h)],
-            radius=sc(18), fill=AMBER_BG, outline=AMBER_BORDER, width=sc(2)
-        )
-        draw.text((sc(CX0 + 24), sc(y + 28)), "Діють аварійні відключення (ГАВ)", font=fwarn_t, fill=AMBER_TEXT, anchor="lm")
-        gy = y + 58
-        for gline in gav_body_lines:
-            draw.text((sc(CX0 + 24), sc(gy)), gline, font=fwarn_b, fill=AMBER_TEXT, anchor="lm")
-            gy += 28
-        y += gav_box_h + gav_gap
 
     # 4. Головний блок планованого інтервалу + візуальна шкала
     draw.rounded_rectangle(
@@ -574,7 +574,7 @@ def send_notif(cur_time, day, start, end, diff, type, future_events, cycle_day=N
     event_label = "Увімкнення" if type == "on" else "Вимкнення"
     gav_caption = ""
     if gav["active"]:
-        gav_caption = f"\n\n⚠️ *Діють аварійні відключення \\(ГАВ\\)\\.*\n{escape_markdown_v2(OBL_GAV_QUEUE_NOTE)}"
+        gav_caption = f"⚠️ *Увага\\! Діють аварійні відключення \\(ГАВ\\)\\.*\n{escape_markdown_v2(OBL_GAV_QUEUE_NOTE)}\n\n"
     disclaimer_caption = f"\n\nℹ️ _{escape_markdown_v2(DISCLAIMER_TEXT)}_"
 
     sent_ok = False
@@ -593,7 +593,7 @@ def send_notif(cur_time, day, start, end, diff, type, future_events, cycle_day=N
             site_display=site_display,
             gav_status=gav,
         )
-        caption = f"{headline}{gav_caption}{disclaimer_caption}"
+        caption = f"{gav_caption}{headline}{disclaimer_caption}"
         sent_ok = send_telegram_photo(
             img_bytes,
             caption=caption,
@@ -607,10 +607,9 @@ def send_notif(cur_time, day, start, end, diff, type, future_events, cycle_day=N
     if not sent_ok:
         next_line = f"\n{next_label}: {escape_markdown_v2(next_text)}" if next_text else ""
         msg = (
-            f"{headline}\n"
+            f"{gav_caption}{headline}\n"
             f"{main_prefix}: {escape_markdown_v2(main_text)}"
             f"{next_line}"
-            f"{gav_caption}"
             f"{disclaimer_caption}"
         )
         send_telegram_message(
