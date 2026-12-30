@@ -131,5 +131,6 @@
             "hour_end": 22
         }
     ],
-    "weather_day_report_2026-12-30": true
+    "weather_day_report_2026-12-30": true,
+    "daily_schedule_2026-12-30": true
 }
