@@ -155,13 +155,17 @@ def get_literature_tip(event_type):
     return quote
 
 # --- ВІДПРАВКА ---
-def send_telegram_message(message_text):
+def send_telegram_message(message_text, button_text=None, button_url=None):
     bot_token = os.environ.get('TELEGRAM_TOKEN')
     chat_id = os.environ.get('TELEGRAM_CHAT_ID')
     if not bot_token or not chat_id:
         return False
     url = f"https://api.telegram.org/bot{bot_token}/sendMessage"
     payload = {'chat_id': chat_id, 'text': message_text, 'parse_mode': 'MarkdownV2'}
+    if button_text and button_url:
+        payload['reply_markup'] = {
+            'inline_keyboard': [[{'text': button_text, 'url': button_url}]]
+        }
     response = requests.post(url, json=payload)
     if not response.ok:
         print(f"⚠️ Telegram відповів помилкою: {response.status_code} — {response.text}")
@@ -234,39 +238,71 @@ def send_literature_notif(quote, event_type, event_time=None, diff=None):
     send_telegram_message(msg)
     print("✅ Літературне повідомлення надіслано.")
 
-def send_notif(cur_time, day, start, end, diff, type, future_events, cycle_day=None):
-    icon = get_time_icon(start)
-    status = "увімкнуть світло\\! 💡" if type == "on" else "вимкнуть світло\\! ⚡"
-    event_label = "Увімкнення" if type == "on" else "Вимкнення"
-    time_info = "За графіком до кінця доби" if (type == "on" and end is None) else f"{escape_markdown_v2(format_time_display(start))} \\- {escape_markdown_v2(format_time_display(end))} \\({escape_markdown_v2(calculate_duration_from_min(start, end))}\\)"
+def _format_interval_ua(s_min, e_min, short_same_day=False):
+    """Форматує інтервал з чіткими позначками доби для переходів через північ (напр. 'з 20:00 сьогодні до 06:00 завтра (10 год.)')."""
+    day_names = {0: "сьогодні", 1: "завтра", 2: "післязавтра"}
+    s_day = s_min // 1440
+    e_day = (e_min - 1) // 1440
+    s_str = format_time_display(s_min)
+    e_str = "00:00" if (e_min % 1440 == 0 and e_min > s_min) else format_time_display(e_min)
+    dur = calculate_duration_from_min(s_min, e_min)
 
-    if BOT_MODE == "cyclic":
-        day_tag = f" \\(День {cycle_day}/3\\)" if cycle_day else ""
-        lines_text = escape_markdown_v2(CYCLIC_LINES.get(CYCLIC_QUEUE, ""))
-        queue_block = (
-            f"\n⚡ *Ульянівська підстанція · Черга {escape_markdown_v2(CYCLIC_QUEUE)}*{day_tag}"
-            f"\n📍 _{lines_text}_"
-        )
+    if s_day == e_day:
+        if s_day == 0:
+            base = f"{s_str}–{e_str}" if short_same_day else f"з {s_str} до {e_str}"
+        else:
+            d_lbl = day_names.get(s_day, "")
+            base = f"{d_lbl} {s_str}–{e_str}" if short_same_day else f"{d_lbl} з {s_str} до {e_str}"
     else:
-        queue_block = "\n⚡ *Черга 6\\.2*"
+        sd = day_names.get(s_day, "")
+        ed = day_names.get(e_day, "")
+        base = f"з {s_str} {sd} до {e_str} {ed}".replace("  ", " ")
 
-    next_list = []
-    for fev in future_events:
-        if fev['start'] < 2880:
-            day_label = "сьогодні" if fev['start'] < 1440 else "завтра"
-            next_list.append(f"👉 Вимкнення \\({day_label}\\): {escape_markdown_v2(format_time_display(fev['start']))} \\- {escape_markdown_v2(format_time_display(fev['end']))}")
-    next_events_block = ("\n\n*Наступні:*\n" + "\n".join(next_list)) if next_list else ""
+    return f"{base} ({dur})"
 
+def send_notif(cur_time, day, start, end, diff, type, future_events, cycle_day=None):
+    queue_short = CYCLIC_QUEUE if BOT_MODE == "cyclic" else "6.2"
+    mins = int(diff)
+
+    if type == "on":
+        headline = f"💡 *Через {mins} хв увімкнуть світло · {escape_markdown_v2(queue_short)}*"
+        main_prefix = "Світло буде"
+        if end is None:
+            main_text = "до кінця доби"
+            next_line = ""
+        else:
+            main_text = _format_interval_ua(start, end, short_same_day=True)
+            # Одразу після увімкнення починається перше відключення з future_events
+            if future_events:
+                nxt = future_events[0]
+                next_line = f"\nПотім вимкнення: {escape_markdown_v2(_format_interval_ua(nxt['start'], nxt['end']))}"
+            else:
+                next_line = ""
+    else:
+        headline = f"⚡ *Через {mins} хв вимкнуть світло · {escape_markdown_v2(queue_short)}*"
+        main_prefix = "Без світла"
+        main_text = _format_interval_ua(start, end, short_same_day=True)
+        # Одразу після вимкнення починається світло аж до початку наступного відключення
+        if future_events:
+            nxt_off = future_events[0]
+            if nxt_off['start'] > end:
+                next_line = f"\nПотім світло: {escape_markdown_v2(_format_interval_ua(end, nxt_off['start']))}"
+            else:
+                next_line = ""
+        else:
+            next_line = ""
+
+    event_label = "Увімкнення" if type == "on" else "Вимкнення"
     msg = (
-        f"{icon} *Увага\\! Менше ніж за {escape_markdown_v2(str(int(diff)))} хвилин {status}*\n\n"
-        f"📅 {escape_markdown_v2(day)}, {escape_markdown_v2(cur_time)}"
-        f"{queue_block}\n"
-        f"⏰ {event_label}: {time_info}"
-        f"{next_events_block}\n\n"
-        f"💡 _{escape_markdown_v2(get_legacy_tip(type))}_\n\n"
-        f"📊 *Графік:* https://mixaua\\.github\\.io/Grafik"
+        f"{headline}\n"
+        f"{main_prefix}: {escape_markdown_v2(main_text)}"
+        f"{next_line}"
     )
-    send_telegram_message(msg)
+    send_telegram_message(
+        msg,
+        button_text="Повний графік ↗",
+        button_url="https://mixaua.github.io/Grafik",
+    )
     print(f"✅ Технічне повідомлення ({event_label}) надіслано.")
 
 def _load_card_font(size: int, bold: bool = False):
