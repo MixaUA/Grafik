@@ -176,8 +176,8 @@
   },
   "last_processed_url": "https://cdn4.telesco.pe/file/NBs6511KMwWfqfHG5c8vot-Ix7LEAsFyzVZPikhXuWr-1_LnsJ9cupQjc1CpLi3r5vFJFq1356WpKjmkuvfnPAKo9nIxpSee5BSqgWDYQwp11aR0zmeVjNQLUxnTqkrRalc5z827UEQ4Zs-BBX5yMkQjWEpFZ6vAi6d1HTfjE0pKRP-X_41JAmN1gJ8RjlvAqgg1_-kfcO8eV982B2pMplFdvMXJt31QAuX8uj2gM5Qme88oF59dFAHNUZaYqabvk-Zh9eOrOUtOupoNP_dUzNDaev5kAcX34IxHnaQZgFXavuhKXuKnUcMIXoCzRRGsASyIxSwVmmmEsQL2gxcVRg.jpg",
   "last_processed_text": "ГПВ на 31 грудня.\n\nЗа оновленнями графіків вимкнення світла слідкуйте на сайті Суспільного.",
-  "last_processed_news_url": "https://t.me/suspilnesumy/50127",
-  "gav_updated_at": "30.12 16:57",
+  "last_processed_news_url": "https://t.me/suspilnesumy/50153",
+  "gav_updated_at": "31.12 15:00",
   "sent_news_history": [
     {
       "id": 50123,
@@ -198,9 +198,19 @@
       "fp": "764cfd0e6035f1fc",
       "text": "вулиці сум без світла сьогодні увечері через російську атаку на енергетичну інфраструктуру без світла залишилася значна частина сумщини повідомили в укренерго",
       "ts": 1798650938
+    },
+    {
+      "src": "suspilne",
+      "id": 50153,
+      "fp": "834465b2057b2c84",
+      "text": "на сумщині ввели графіки аварійних відключень електроенергії для 1 5 черг споживачів обленерго за оновленнями графіків вимкнення світла слідкуйте на сайті суспільного",
+      "ts": 1798722044
     }
   ],
   "last_processed_ukrenergo_url": "https://t.me/Ukrenergo/5797",
   "gav_cleared_at": "31.12 00:15",
-  "gav_cleared_by": "new_schedule"
+  "gav_cleared_by": "new_schedule",
+  "gav_active": true,
+  "gav_active_until": 1798808444,
+  "gav_reason": "На Сумщині ввели графіки аварійних відключень електроенергії для 1–5 черг споживачів — обленерго. За оновленнями графіків вимкнення світла слідкуйте на сайті Су"
 }
