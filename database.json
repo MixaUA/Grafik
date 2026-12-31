@@ -162,8 +162,8 @@
   },
   "last_processed_url": "https://cdn4.telesco.pe/file/GrElNDgdi_yEc566FkuZhwTHAZnOBI9QGoN1Drpot021fLQOoiWv5ECL0OUiIRASrNSwOlZvTrvmqD3DDsC6gm5MF3316MF1gavD_1OPP5MFB8sU44C2r_8mGIkMt9wpy8zIfOC3dmMxavJNBknMrtWToo8QM6UALNWiD6auKxl-SaB5r4i5uliBcFklA1zYgF4q7iFDUGFnR2d8Ul1l1Ly58FpaR-KkjhWaomH1bcW4aeSfMVC7P5vvI6NAPVi1PT2kKgFcI56OUVXu66F5zFe9WlyVk1yCnpikkjcoyKrEoZKI50G_Jti64t60eE8SU3oyAy3qIqyv1sX5DZJi2g.jpg",
   "last_processed_text": "ГПВ на 31 грудня (оновлення на 15:00).\n\nЗа оновленнями графіків вимкнення світла слідкуйте на сайті Суспільного.",
-  "last_processed_news_url": "https://t.me/suspilnesumy/50153",
-  "gav_updated_at": "31.12 15:00",
+  "last_processed_news_url": "https://t.me/suspilnesumy/50156",
+  "gav_updated_at": "31.12 16:00",
   "sent_news_history": [
     {
       "id": 50123,
@@ -191,9 +191,19 @@
       "fp": "834465b2057b2c84",
       "text": "на сумщині ввели графіки аварійних відключень електроенергії для 1 5 черг споживачів обленерго за оновленнями графіків вимкнення світла слідкуйте на сайті суспільного",
       "ts": 1798722044
+    },
+    {
+      "src": "suspilne",
+      "id": 50156,
+      "fp": "2b59140e0e7f0ac9",
+      "text": "гав на сумщині введені в повному обсязі для 10 черг споживачів написали в обленерго",
+      "ts": 1798725647
     }
   ],
   "last_processed_ukrenergo_url": "https://t.me/Ukrenergo/5797",
   "gav_cleared_at": "31.12 15:15",
-  "gav_cleared_by": "new_schedule"
+  "gav_cleared_by": "new_schedule",
+  "gav_active": true,
+  "gav_active_until": 1798812047,
+  "gav_reason": "ГАВ на Сумщині введені в повному обсязі - для 10 черг споживачів, написали в обленерго."
 }
