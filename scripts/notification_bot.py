@@ -225,6 +225,61 @@ def get_gav_status():
         print(f"⚠️ Не вдалося прочитати статус ГАВ: {e}")
     return {"active": False, "until": None, "updated_at": ""}
 
+def get_community_outages(db_path='database.json'):
+    """Читає активні (не прострочені) підтверджені аварійні інтервали з database.json (read-only)."""
+    try:
+        if not os.path.exists(db_path):
+            return []
+        with open(db_path, 'r', encoding='utf-8') as f:
+            db = json.load(f)
+        now_ts = time.time()
+        out = []
+        for item in db.get("community_outages") or []:
+            s_ts = item.get("start_ts")
+            e_ts = item.get("end_ts")
+            if isinstance(s_ts, (int, float)) and isinstance(e_ts, (int, float)) and e_ts > s_ts and e_ts > now_ts:
+                out.append(item)
+        return out
+    except Exception as e:
+        print(f"⚠️ Не вдалося прочитати community_outages: {e}")
+        return []
+
+def merge_community_outages(base_events, day_start_dt, outages):
+    """Накладає підтверджені аварійні інтервали поверх базових подій без зміни формули циклу."""
+    events = [dict(ev) for ev in (base_events or [])]
+    try:
+        from zoneinfo import ZoneInfo
+        kyiv_tz = ZoneInfo("Europe/Kiev")
+    except Exception:
+        kyiv_tz = None
+
+    day_start_naive = day_start_dt.replace(tzinfo=None)
+    for item in outages or []:
+        s_ts = item.get("start_ts")
+        e_ts = item.get("end_ts")
+        if not isinstance(s_ts, (int, float)) or not isinstance(e_ts, (int, float)) or e_ts <= s_ts:
+            continue
+        if kyiv_tz is not None:
+            s_dt = datetime.fromtimestamp(s_ts, tz=kyiv_tz).replace(tzinfo=None)
+            e_dt = datetime.fromtimestamp(e_ts, tz=kyiv_tz).replace(tzinfo=None)
+        else:
+            s_dt = datetime.fromtimestamp(s_ts)
+            e_dt = datetime.fromtimestamp(e_ts)
+        st = int(round((s_dt - day_start_naive).total_seconds() / 60.0))
+        et = int(round((e_dt - day_start_naive).total_seconds() / 60.0))
+        if et <= 0 or st >= 3 * 1440:
+            continue
+        events.append({'start': max(0, st), 'end': min(3 * 1440, et)})
+
+    events.sort(key=lambda x: (x['start'], x['end']))
+    merged = []
+    for ev in events:
+        if merged and merged[-1]['end'] >= ev['start']:
+            merged[-1]['end'] = max(merged[-1]['end'], ev['end'])
+        else:
+            merged.append(ev)
+    return merged
+
 def send_literature_notif(quote, event_type, event_time=None, diff=None):
     on_greetings = [
         "Тихо зазирнув у ваші плани... Світло вже на підході! Поки воно ще в дорозі, пропоную хвилинку для роздумів. Не сумуйте, скоро буде трішки світліше!",
@@ -705,7 +760,19 @@ def _fmt_bar_dur(start_m, end_m):
         return f"{h},5 год"
     return f"{h}г {m}хв"
 
-def render_daily_schedule_card(now: datetime, timeline, substation_name: str, queue_name: str, site_display: str, preview_days=None) -> bytes:
+def render_daily_schedule_card(
+    now: datetime,
+    timeline,
+    substation_name: str,
+    queue_name: str,
+    site_display: str,
+    preview_days=None,
+    header_title: str = "ГРАФІК ВІДКЛЮЧЕНЬ",
+    badge_text: str = "Сьогодні",
+    badge_bg: str = None,
+    badge_fg: str = None,
+    extra_note: str = "",
+) -> bytes:
     """Генерує легку JPEG-картку графіка в пам'яті (BytesIO), не зберігаючи файли на диск."""
     from PIL import Image, ImageDraw
 
@@ -736,6 +803,9 @@ def render_daily_schedule_card(now: datetime, timeline, substation_name: str, qu
     RED_SOLID = "#DC4C4C"
     RED_PILL_BG = "#FBE3E3"
     RED_PILL_TEXT = "#B53030"
+    AMBER_BG = "#FEF3C7"
+    AMBER_BORDER = "#F59E0B"
+    AMBER_TEXT = "#92400E"
     BOLT_COLOR = "#E5A11A"
 
     # Розрахунок висоти картки
@@ -779,6 +849,10 @@ def render_daily_schedule_card(now: datetime, timeline, substation_name: str, qu
     disc_line_h = 26
     disc_h = disc_title_h + 4 + len(disc_lines) * disc_line_h
 
+    note_lines = _wrap_text_lines(tmp_draw, extra_note, fdisc_b, CONTENT_W - 44, S) if extra_note else []
+    note_h = (26 + len(note_lines) * 28) if note_lines else 0
+    note_gap = 20 if note_lines else 0
+
     total_h = (
         PAD_OUTER
         + CARD_PAD_TOP
@@ -787,6 +861,8 @@ def render_daily_schedule_card(now: datetime, timeline, substation_name: str, qu
         + 56   # date
         + 28
         + 128  # substation box
+        + note_gap
+        + note_h
         + 30
         + 46   # total ON summary
         + 10
@@ -815,19 +891,18 @@ def render_daily_schedule_card(now: datetime, timeline, substation_name: str, qu
 
     y = PAD_OUTER + CARD_PAD_TOP
 
-    # 1. Верхній рядок: блискавка + ГРАФІК ВІДКЛЮЧЕНЬ + бейдж Сьогодні
+    # 1. Верхній рядок: блискавка + заголовок + бейдж
     _draw_bolt_icon(draw, sc(CX0), sc(y + 4), sc(30), BOLT_COLOR)
-    draw.text((sc(CX0 + 38), sc(y + 20)), "ГРАФІК ВІДКЛЮЧЕНЬ", font=fe, fill="#2A2F36", anchor="lm")
+    draw.text((sc(CX0 + 38), sc(y + 20)), header_title, font=fe, fill="#2A2F36", anchor="lm")
 
-    badge_text = "Сьогодні"
     bb = draw.textbbox((0, 0), badge_text, font=fb)
     bw = (bb[2] - bb[0]) / S + 34
     bh = 40
     draw.rounded_rectangle(
         [sc(CX1 - bw), sc(y + 1), sc(CX1), sc(y + 1 + bh)],
-        radius=sc(bh / 2), fill=GREEN_PILL_BG
+        radius=sc(bh / 2), fill=(badge_bg or GREEN_PILL_BG)
     )
-    draw.text((sc(CX1 - bw / 2), sc(y + 1 + bh / 2)), badge_text, font=fb, fill=GREEN_PILL_TEXT, anchor="mm")
+    draw.text((sc(CX1 - bw / 2), sc(y + 1 + bh / 2)), badge_text, font=fb, fill=(badge_fg or GREEN_PILL_TEXT), anchor="mm")
     y += 44 + 26
 
     # 2. Дата
@@ -843,7 +918,20 @@ def render_daily_schedule_card(now: datetime, timeline, substation_name: str, qu
     _draw_plug_icon(draw, sc(CX0 + 26), sc(y + 24), sc(30), "#374151")
     draw.text((sc(CX0 + 68), sc(y + 40)), substation_name, font=fs, fill=TEXT_DARK, anchor="lm")
     draw.text((sc(CX0 + 28), sc(y + 90)), queue_name, font=fq, fill=TEXT_DARK, anchor="lm")
-    y += sub_h + 30
+    y += sub_h
+
+    if note_lines:
+        y += note_gap
+        draw.rounded_rectangle(
+            [sc(CX0), sc(y), sc(CX1), sc(y + note_h)],
+            radius=sc(16), fill=AMBER_BG, outline=AMBER_BORDER, width=sc(2)
+        )
+        ny = y + 13 + 14
+        for nline in note_lines:
+            draw.text((sc(CX0 + 22), sc(ny)), nline, font=fdisc_b, fill=AMBER_TEXT, anchor="lm")
+            ny += 28
+        y += note_h
+    y += 30
 
     # 4. Підсумок годин зі світлом та без світла
     on_minutes = sum((s['end'] - s['start']) for s in timeline if s['type'] == 'on')
@@ -1015,9 +1103,20 @@ def send_daily_schedule_summary(now: datetime, merged_events):
     site_display = "mixaua.github.io/Grafik"
 
     sent_ok = False
+    community_outages = get_community_outages()
+    card_kwargs = {}
+    if community_outages:
+        ranges_str = ", ".join(f"{o.get('start_str', '')}–{o.get('end_str', '')}" for o in community_outages if o.get('start_str') and o.get('end_str'))
+        card_kwargs = {
+            "header_title": "НАРОДНИЙ ГРАФІК",
+            "badge_text": "Оновлено",
+            "badge_bg": "#FEF3C7",
+            "badge_fg": "#92400E",
+            "extra_note": f"Аварійне відключення: {ranges_str}" if ranges_str else "",
+        }
     try:
         img_bytes = render_daily_schedule_card(
-            now, timeline, substation_name, queue_name, site_display, preview_days=preview_days
+            now, timeline, substation_name, queue_name, site_display, preview_days=preview_days, **card_kwargs
         )
         caption = f"📅 *{escape_markdown_v2(format_date_card_ua(now))}* · {escape_markdown_v2(queue_name)}"
         sent_ok = send_telegram_photo(
@@ -2022,17 +2121,11 @@ def run_bot():
                 et = (1440 if (eh == 0 and em == 0) or eh == 24 else eh * 60 + em) + (day_offset * 1440)
                 all_events.append({'start': st, 'end': et})
 
-    all_events.sort(key=lambda x: x['start'])
-    merged = []
-    if all_events:
-        curr = all_events[0]
-        for nxt in all_events[1:]:
-            if curr['end'] == nxt['start']:
-                curr['end'] = nxt['end']
-            else:
-                merged.append(curr)
-                curr = nxt
-        merged.append(curr)
+    day_start_for_merge = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    community_outages = get_community_outages()
+    merged = merge_community_outages(all_events, day_start_for_merge, community_outages)
+    if community_outages:
+        print(f"👥 Накладено активні аварійні інтервали ({len(community_outages)} шт.).")
 
     print("--- Події в графіку (merged) ---")
     for ev in merged:

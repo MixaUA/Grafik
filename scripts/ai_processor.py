@@ -18,6 +18,9 @@ MODEL_NAME = 'gemini-2.5-flash'
 GAV_TTL_SECONDS = 24 * 3600
 MAX_NEWS_HISTORY = 20
 NEWS_SIMILARITY_THRESHOLD = 0.80
+COMMUNITY_OUTAGE_MODE = "admin_only"  # "admin_only" | пізніше "subscribers" (2 підтвердження)
+COMMUNITY_CONSENSUS_THRESHOLD = 2
+COMMUNITY_TOLERANCE_MIN = 30
 kyiv_tz = ZoneInfo("Europe/Kiev")
 client = genai.Client(api_key=os.getenv('GEMINI_API_KEY'))
 
@@ -437,6 +440,344 @@ def send_to_telegram(text, img_url=None, source_label="Суспільне Сум
         print(f"❌ Помилка під час відправки в Telegram: {e}")
         return False
 
+# ============================================================
+# НАРОДНИЙ ГРАФІК — ВВІД АВАРІЙНИХ ІНТЕРВАЛІВ (ЗАРАЗ: ADMIN-ONLY)
+# ============================================================
+ADMIN_TEMPLATE_HINT = (
+    "🔢 Вводьте лише числа (хвилини округлюються вниз до години):\n"
+    "• 06381138 → 06:00–11:00\n"
+    "• 0638 1138 → 06:00–11:00\n"
+    "• 06:38-11:38 → 06:00–11:00\n"
+    "• 6 11 → 06:00–11:00\n"
+    "• 0 → відбій (повернути базовий графік)"
+)
+
+def parse_outage_input(text):
+    """Парсить числовий шаблон інтервалу. Повертає ('set', (sh, sm, eh, em)), ('clear', None) або (None, None)."""
+    if not text:
+        return (None, None)
+    s = str(text).strip().lower()
+    if s in ("0", "відбій", "скасувати", "очистити", "/clear", "clear", "reset"):
+        return ("clear", None)
+
+    sh = sm = eh = em = None
+    m = re.fullmatch(r'(\d{2})(\d{2})(\d{2})(\d{2})', s)
+    if m:
+        sh, sm, eh, em = map(int, m.groups())
+    else:
+        m = re.fullmatch(r'(\d{2})(\d{2})\s*[-–—/\s]\s*(\d{2})(\d{2})', s)
+        if m:
+            sh, sm, eh, em = map(int, m.groups())
+        else:
+            m = re.fullmatch(r'(\d{1,2})[:.](\d{2})\s*[-–—/\s]\s*(\d{1,2})[:.](\d{2})', s)
+            if m:
+                sh, sm, eh, em = map(int, m.groups())
+            else:
+                m = re.fullmatch(r'(\d{1,2})\s*[-–—/\s]\s*(\d{1,2})', s)
+                if m:
+                    sh, sm, eh, em = int(m.group(1)), 0, int(m.group(2)), 0
+
+    if sh is None:
+        return (None, None)
+    if not (0 <= sh <= 23 and 0 <= sm <= 59):
+        return (None, None)
+    if not ((0 <= eh <= 23 and 0 <= em <= 59) or (eh == 24 and em == 0)):
+        return (None, None)
+
+    # Округлюємо початок і кінець вниз до цілої години (прибираємо хвилини інерції запису в кабінеті)
+    sm = 0
+    em = 0
+
+    start_m = sh * 60 + sm
+    end_m = 1440 if eh == 24 else (eh * 60 + em)
+    if end_m == start_m:
+        return (None, None)
+    if end_m < start_m:
+        end_m += 1440
+    dur = end_m - start_m
+    if dur < 60 or dur >= 1440:
+        return (None, None)
+    return ("set", (sh, sm, 0 if eh == 24 else eh, em))
+
+def intervals_match(a_start_ts, a_end_ts, b_start_ts, b_end_ts, tolerance_min=COMMUNITY_TOLERANCE_MIN):
+    """Перевіряє збіг двох аварійних інтервалів із допуском ±tolerance_min хв (для режиму 3 підписників)."""
+    tol = tolerance_min * 60
+    return abs(a_start_ts - b_start_ts) <= tol and abs(a_end_ts - b_end_ts) <= tol
+
+def _build_outage_timestamps(kyiv_now, sh, sm, eh, em):
+    """Перетворює (sh, sm, eh, em) у UTC timestamp початку/кінця (з переходом через північ або на завтра)."""
+    day_base = kyiv_now.replace(hour=0, minute=0, second=0, microsecond=0)
+    start_dt = day_base + timedelta(hours=sh, minutes=sm)
+    end_dt = day_base + timedelta(hours=eh, minutes=em)
+    if end_dt <= start_dt:
+        end_dt += timedelta(days=1)
+    if end_dt <= kyiv_now:
+        start_dt += timedelta(days=1)
+        end_dt += timedelta(days=1)
+    return start_dt, end_dt
+
+def _send_dm_reply(bot_token, chat_id, text):
+    try:
+        requests.post(
+            f"https://api.telegram.org/bot{bot_token}/sendMessage",
+            json={'chat_id': chat_id, 'text': text},
+            timeout=15,
+        )
+    except Exception as e:
+        print(f"⚠️ Не вдалося відповісти у приват: {e}")
+
+def is_telegram_admin(user_id, bot_token, chat_id):
+    """Перевіряє адміна: спочатку ADMIN_USER_ID (якщо заданий), інакше creator каналу через getChatMember."""
+    if user_id is None:
+        return False
+    admin_env = os.environ.get("ADMIN_USER_ID", "").strip()
+    if admin_env:
+        allowed = {x.strip() for x in admin_env.split(",") if x.strip()}
+        return str(user_id) in allowed
+    try:
+        resp = requests.get(
+            f"https://api.telegram.org/bot{bot_token}/getChatMember",
+            params={'chat_id': chat_id, 'user_id': user_id},
+            timeout=15,
+        )
+        if not resp.ok:
+            print(f"⚠️ getChatMember повернув {resp.status_code}: {resp.text}")
+            return False
+        data = resp.json()
+        status = (data.get("result") or {}).get("status", "")
+        return status == "creator"
+    except Exception as e:
+        print(f"⚠️ Помилка перевірки адміна (getChatMember): {e}")
+        return False
+
+def publish_community_card(db, kyiv_now, note_text="", cleared=False):
+    """Перегенеровує й публікує картку «Народний графік» у канал (з HTML-фолбеком, якщо Pillow недоступний)."""
+    bot_token = os.environ.get('TELEGRAM_TOKEN')
+    chat_id = os.environ.get('TELEGRAM_CHAT_ID')
+    if not bot_token or not chat_id:
+        return False
+
+    active = db.get("community_outages") or []
+    site_plain_url = "https://mixaua.github.io/Grafik"
+    site_display = "mixaua.github.io/Grafik"
+
+    try:
+        try:
+            import notification_bot as nb
+        except ImportError:
+            from scripts import notification_bot as nb
+
+        now_naive = kyiv_now.replace(tzinfo=None)
+        day_start = now_naive.replace(hour=0, minute=0, second=0, microsecond=0)
+        all_events = []
+        if nb.BOT_MODE == "cyclic":
+            substation_name = "Ульянівська підстанція"
+            queue_name = f"Черга {nb.CYCLIC_QUEUE}"
+            for d_off in range(3):
+                t_date = now_naive.date() + timedelta(days=d_off)
+                for val in nb.get_cyclic_day_slots(nb.CYCLIC_QUEUE, t_date):
+                    s_p, e_p = val.split('-')
+                    sh, sm = map(int, s_p.strip().split(':'))
+                    eh, em = map(int, e_p.strip().split(':'))
+                    st = sh * 60 + sm + d_off * 1440
+                    et = (1440 if (eh == 0 and em == 0) or eh == 24 else eh * 60 + em) + d_off * 1440
+                    all_events.append({'start': st, 'end': et})
+            preview_offsets = (1, 2)
+        else:
+            substation_name = "Графік погодинних відключень"
+            queue_name = "Черга 6.2"
+            ua_days = ["понеділок", "вівторок", "середа", "четвер", "п'ятниця", "субота", "неділя"]
+            for d_off in range(2):
+                d_name = ua_days[(now_naive.weekday() + d_off) % 7]
+                for val in db.get('queues', {}).get('6.2', {}).get(d_name, []):
+                    s_p, e_p = val.split('-')
+                    sh, sm = map(int, s_p.strip().split(':'))
+                    eh, em = map(int, e_p.strip().split(':'))
+                    st = sh * 60 + sm + d_off * 1440
+                    et = (1440 if (eh == 0 and em == 0) or eh == 24 else eh * 60 + em) + d_off * 1440
+                    all_events.append({'start': st, 'end': et})
+            preview_offsets = (1,)
+
+        merged = nb.merge_community_outages(all_events, day_start, active)
+        timeline = nb._build_day_timeline(merged, 0)
+        preview_days = [(now_naive + timedelta(days=d_off), nb._build_day_timeline(merged, d_off)) for d_off in preview_offsets]
+
+        if cleared:
+            header_title = "ГРАФІК ВІДКЛЮЧЕНЬ"
+            badge_text = "Відновлено"
+            badge_bg = "#DCF3E5"
+            badge_fg = "#117A48"
+            caption = "✅ <b>Базовий графік відновлено</b> — аварійні вікна знято."
+        else:
+            header_title = "НАРОДНИЙ ГРАФІК"
+            badge_text = "Оновлено"
+            badge_bg = "#FEF3C7"
+            badge_fg = "#92400E"
+            ranges_txt = ", ".join(f"{o['start_str']}–{o['end_str']}" for o in active if o.get('start_str') and o.get('end_str'))
+            caption = f"⚠️ <b>Народний графік оновлено</b> · {html_lib.escape(ranges_txt, quote=False)}"
+
+        img_bytes = nb.render_daily_schedule_card(
+            now_naive,
+            timeline,
+            substation_name,
+            queue_name,
+            site_display,
+            preview_days=preview_days,
+            header_title=header_title,
+            badge_text=badge_text,
+            badge_bg=badge_bg,
+            badge_fg=badge_fg,
+            extra_note=note_text,
+        )
+        data = {
+            'chat_id': chat_id,
+            'caption': caption,
+            'parse_mode': 'HTML',
+            'reply_markup': json.dumps({'inline_keyboard': [[{'text': 'Повний графік ↗', 'url': site_plain_url}]]}),
+        }
+        resp = requests.post(
+            f"https://api.telegram.org/bot{bot_token}/sendPhoto",
+            data=data,
+            files={'photo': ('schedule.jpg', img_bytes, 'image/jpeg')},
+            timeout=20,
+        )
+        if resp.ok:
+            print("🖼️ Картку «Народний графік» опубліковано в каналі.")
+            return True
+        print(f"⚠️ Помилка sendPhoto «Народний графік»: {resp.status_code} — {resp.text}")
+    except Exception as e:
+        print(f"⚠️ Не вдалося згенерувати картку «Народний графік»: {e}")
+
+    # Текстовий фолбек
+    fallback_text = (
+        "✅ <b>Базовий графік відновлено</b>\nАварійні вікна скасовано — діє базовий цикл."
+        if cleared
+        else f"⚠️ <b>Народний графік оновлено</b>\n{html_lib.escape(note_text, quote=False)}"
+    )
+    try:
+        resp = requests.post(
+            f"https://api.telegram.org/bot{bot_token}/sendMessage",
+            json={'chat_id': chat_id, 'text': fallback_text, 'parse_mode': 'HTML'},
+            timeout=15,
+        )
+        return resp.ok
+    except Exception as e:
+        print(f"❌ Помилка текстового фолбеку «Народний графік»: {e}")
+        return False
+
+def process_community_outage_updates(db, kyiv_now):
+    """Опитує приватні повідомлення бота через getUpdates та оновлює community_outages у database.json."""
+    changed = False
+    now_ts = time.time()
+
+    # Автоочищення прострочених аварійних інтервалів
+    prev_outages = db.get("community_outages") or []
+    active_outages = [
+        o for o in prev_outages
+        if isinstance(o.get("end_ts"), (int, float)) and o["end_ts"] > now_ts
+    ]
+    if len(active_outages) != len(prev_outages):
+        db["community_outages"] = active_outages
+        changed = True
+        print(f"🧹 Очищено прострочені аварійні вікна ({len(prev_outages) - len(active_outages)} шт.).")
+
+    bot_token = os.environ.get('TELEGRAM_TOKEN')
+    chat_id = os.environ.get('TELEGRAM_CHAT_ID')
+    if not bot_token or not chat_id:
+        return changed
+
+    offset = int(db.get("last_tg_update_id", 0)) + 1
+    try:
+        resp = requests.get(
+            f"https://api.telegram.org/bot{bot_token}/getUpdates",
+            params={'offset': offset, 'timeout': 0, 'allowed_updates': json.dumps(['message'])},
+            timeout=12,
+        )
+        if not resp.ok:
+            print(f"⚠️ getUpdates повернув {resp.status_code}")
+            return changed
+        updates = resp.json().get("result") or []
+    except Exception as e:
+        print(f"⚠️ Помилка getUpdates: {e}")
+        return changed
+
+    max_uid = int(db.get("last_tg_update_id", 0))
+    for upd in updates:
+        uid = upd.get("update_id")
+        if isinstance(uid, int) and uid > max_uid:
+            max_uid = uid
+        msg = upd.get("message") or {}
+        chat = msg.get("chat") or {}
+        if chat.get("type") != "private":
+            continue
+        user_id = (msg.get("from") or {}).get("id")
+        dm_chat_id = chat.get("id")
+        text = (msg.get("text") or "").strip()
+        if not dm_chat_id or not text:
+            continue
+
+        is_admin = is_telegram_admin(user_id, bot_token, chat_id)
+        if COMMUNITY_OUTAGE_MODE == "admin_only" and not is_admin:
+            _send_dm_reply(bot_token, dm_chat_id, "ℹ️ Ця функція зараз тестується лише адміністратором.")
+            continue
+
+        action, parsed = parse_outage_input(text)
+        if action is None:
+            _send_dm_reply(bot_token, dm_chat_id, ADMIN_TEMPLATE_HINT)
+            continue
+
+        if action == "clear":
+            if active_outages:
+                active_outages = []
+                db["community_outages"] = []
+                changed = True
+                publish_community_card(db, kyiv_now, note_text="Аварійні вікна скасовано — діє базовий цикл", cleared=True)
+                _send_dm_reply(bot_token, dm_chat_id, "✅ Аварійні інтервали очищено. Базовий графік повернуто в канал!")
+            else:
+                _send_dm_reply(bot_token, dm_chat_id, "ℹ️ Активних аварійних вікон і так немає — діє базовий графік.")
+            continue
+
+        sh, sm, eh, em = parsed
+        start_dt, end_dt = _build_outage_timestamps(kyiv_now, sh, sm, eh, em)
+        s_ts, e_ts = int(start_dt.timestamp()), int(end_dt.timestamp())
+        start_str = start_dt.strftime("%H:%M")
+        end_str = end_dt.strftime("%H:%M")
+        date_str = start_dt.strftime("%d.%m")
+
+        new_entry = {
+            "start_ts": s_ts,
+            "end_ts": e_ts,
+            "start_str": start_str,
+            "end_str": end_str,
+            "date_str": date_str,
+            "source": "admin" if is_admin else "community",
+            "reports": 1,
+            "created_at": kyiv_now.strftime("%d.%m %H:%M"),
+        }
+        # Прибираємо дубль/перетин в межах допуску ±30 хв
+        active_outages = [
+            o for o in active_outages
+            if not intervals_match(o["start_ts"], o["end_ts"], s_ts, e_ts)
+        ]
+        active_outages.append(new_entry)
+        active_outages.sort(key=lambda x: x["start_ts"])
+        db["community_outages"] = active_outages
+        changed = True
+
+        ranges_txt = ", ".join(f"{o['start_str']}–{o['end_str']}" for o in active_outages)
+        note_text = f"Аварійне відключення: {ranges_txt}"
+        publish_community_card(db, kyiv_now, note_text=note_text, cleared=False)
+        _send_dm_reply(
+            bot_token,
+            dm_chat_id,
+            f"✅ Прийнято: {start_str}–{end_str} ({date_str}).\nКартку «Народний графік» опубліковано в каналі!\nДля відбою надішліть 0.",
+        )
+
+    if max_uid > int(db.get("last_tg_update_id", 0)):
+        db["last_tg_update_id"] = max_uid
+        changed = True
+    return changed
+
 def main():
     db_path = 'database.json'
     kyiv_now = datetime.now(kyiv_tz)
@@ -553,6 +894,13 @@ def main():
                         break
     else:
         print("☕ Не вдалося отримати дописи з каналу НЕК «Укренерго».")
+
+    # ============================================================
+    # БЛОК 1.8: ПРИВАТНИЙ ВВІД АВАРІЙНИХ ВІКОН («НАРОДНИЙ ГРАФІК»)
+    # ============================================================
+    if process_community_outage_updates(db, kyiv_now):
+        with open(db_path, 'w', encoding='utf-8') as f:
+            json.dump(db, f, ensure_ascii=False, indent=2)
 
     if not all_msgs:
         return
