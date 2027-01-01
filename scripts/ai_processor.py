@@ -505,14 +505,11 @@ def intervals_match(a_start_ts, a_end_ts, b_start_ts, b_end_ts, tolerance_min=CO
     return abs(a_start_ts - b_start_ts) <= tol and abs(a_end_ts - b_end_ts) <= tol
 
 def _build_outage_timestamps(kyiv_now, sh, sm, eh, em):
-    """Перетворює (sh, sm, eh, em) у UTC timestamp початку/кінця (з переходом через північ або на завтра)."""
+    """Перетворює (sh, sm, eh, em) у UTC timestamp лише для сьогодні (або з явним переходом через північ)."""
     day_base = kyiv_now.replace(hour=0, minute=0, second=0, microsecond=0)
     start_dt = day_base + timedelta(hours=sh, minutes=sm)
     end_dt = day_base + timedelta(hours=eh, minutes=em)
     if end_dt <= start_dt:
-        end_dt += timedelta(days=1)
-    if end_dt <= kyiv_now:
-        start_dt += timedelta(days=1)
         end_dt += timedelta(days=1)
     return start_dt, end_dt
 
@@ -739,9 +736,16 @@ def process_community_outage_updates(db, kyiv_now):
 
         sh, sm, eh, em = parsed
         start_dt, end_dt = _build_outage_timestamps(kyiv_now, sh, sm, eh, em)
-        s_ts, e_ts = int(start_dt.timestamp()), int(end_dt.timestamp())
         start_str = start_dt.strftime("%H:%M")
         end_str = end_dt.strftime("%H:%M")
+        if end_dt <= kyiv_now:
+            _send_dm_reply(
+                bot_token,
+                dm_chat_id,
+                f"⚠️ Діапазон {start_str}–{end_str} сьогодні вже минув.\nВведіть актуальний час на сьогодні або перехід через північ (наприклад, 22000200).",
+            )
+            continue
+        s_ts, e_ts = int(start_dt.timestamp()), int(end_dt.timestamp())
         date_str = start_dt.strftime("%d.%m")
 
         new_entry = {
