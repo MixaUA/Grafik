@@ -73,5 +73,40 @@
             "hour_end": 22
         }
     ],
-    "daily_schedule_2027-01-01": true
+    "daily_schedule_2027-01-01": true,
+    "forecast_2027-01-02": [
+        {
+            "hour": 6,
+            "code": 61,
+            "temp": 2,
+            "wind": 15,
+            "cloud": 100,
+            "hour_end": 14
+        },
+        {
+            "hour": 14,
+            "code": 55,
+            "temp": 2,
+            "wind": 16,
+            "cloud": 100,
+            "hour_end": 15
+        },
+        {
+            "hour": 15,
+            "code": 51,
+            "temp": 2,
+            "wind": 15,
+            "cloud": 100,
+            "hour_end": 16
+        },
+        {
+            "hour": 16,
+            "code": 3,
+            "temp": 2,
+            "wind": 14,
+            "cloud": 100,
+            "hour_end": 22
+        }
+    ],
+    "weather_day_report_2027-01-01": true
 }
