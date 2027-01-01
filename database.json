@@ -1,5 +1,5 @@
 {
-  "update_time": "1 січня 18:45",
+  "update_time": "1 січня 21:45",
   "queues": {
     "1.1": {
       "понеділок": [],
@@ -12,7 +12,10 @@
         "12:00-16:00",
         "18:00-20:00"
       ],
-      "субота": [],
+      "субота": [
+        "14:00 - 18:00",
+        "20:00 - 22:00"
+      ],
       "неділя": []
     },
     "1.2": {
@@ -27,7 +30,10 @@
         "16:00-18:00",
         "22:00-00:00"
       ],
-      "субота": [],
+      "субота": [
+        "12:00 - 16:00",
+        "18:00 - 22:00"
+      ],
       "неділя": []
     },
     "2.1": {
@@ -41,7 +47,10 @@
         "15:00-16:00",
         "20:00-00:00"
       ],
-      "субота": [],
+      "субота": [
+        "10:00 - 14:00",
+        "16:00 - 20:00"
+      ],
       "неділя": []
     },
     "2.2": {
@@ -54,7 +63,10 @@
         "08:00-10:00",
         "18:00-22:00"
       ],
-      "субота": [],
+      "субота": [
+        "08:00 - 12:00",
+        "14:00 - 18:00"
+      ],
       "неділя": []
     },
     "3.1": {
@@ -67,7 +79,11 @@
         "16:00-20:00",
         "22:00-00:00"
       ],
-      "субота": [],
+      "субота": [
+        "06:00 - 10:00",
+        "12:00 - 14:00",
+        "15:00 - 16:00"
+      ],
       "неділя": []
     },
     "3.2": {
@@ -79,7 +95,10 @@
         "14:00-18:00",
         "20:00-00:00"
       ],
-      "субота": [],
+      "субота": [
+        "04:00 - 08:00",
+        "10:00 - 12:00"
+      ],
       "неділя": []
     },
     "4.1": {
@@ -91,7 +110,10 @@
         "12:00-16:00",
         "18:00-22:00"
       ],
-      "субота": [],
+      "субота": [
+        "02:00 - 06:00",
+        "08:00 - 10:00"
+      ],
       "неділя": []
     },
     "4.2": {
@@ -104,7 +126,9 @@
         "16:00-20:00",
         "22:00-00:00"
       ],
-      "субота": [],
+      "субота": [
+        "00:00 - 04:00"
+      ],
       "неділя": []
     },
     "5.1": {
@@ -117,7 +141,10 @@
         "14:00-18:00",
         "20:00-00:00"
       ],
-      "субота": [],
+      "субота": [
+        "00:00 - 02:00",
+        "22:00 - 00:00"
+      ],
       "неділя": []
     },
     "5.2": {
@@ -130,7 +157,9 @@
         "12:00-16:00",
         "18:00-22:00"
       ],
-      "субота": [],
+      "субота": [
+        "20:00 - 00:00"
+      ],
       "неділя": []
     },
     "6.1": {
@@ -143,7 +172,9 @@
         "10:00-14:00",
         "16:00-20:00"
       ],
-      "субота": [],
+      "субота": [
+        "18:00 - 22:00"
+      ],
       "неділя": []
     },
     "6.2": {
@@ -157,12 +188,15 @@
         "14:00-18:00",
         "20:00-22:00"
       ],
-      "субота": [],
+      "субота": [
+        "16:00 - 20:00",
+        "22:00 - 00:00"
+      ],
       "неділя": []
     }
   },
-  "last_processed_url": "https://cdn4.telesco.pe/file/sBsg1WWV2LTz1OBFIWESsDVJR5OrVyCvoN1NUY9xvSI0_hRiPQhxj6kki8eQ1aBLJ7Oz6El4ECrrzBgIkE4bnI_AGc_nUAmRBTbYDbqJ7wRc1qzY_UHSCYG4gmc-rpmwvhd9CQWD5tiQggZMOFqBum0WCBl0kypzBaInydGcSnk9wetRAUjBzJue65TJIPJZrrJ2uok4-jRKDtPKXIW4FN1Sy2ddWRSziAHFm-TD-CHbrIrrG_WEWSoU7nZB9piJis_VLPwMLSFG8R7Ffr8TjEyrXisI-2GjhxH6gM3iMaCVx0zQm2oWGOjvtl3D2z69PtdZE4tAeF5WFNou7TsRUA.jpg",
-  "last_processed_text": "ГПВ на 1 січня. За оновленнями графіків вимкнення світла слідкуйте на сайті Суспільного.",
+  "last_processed_url": "https://cdn4.telesco.pe/file/eKa5aI5R0If-NyvTRRMYjaIldh6e84lVoyawOxMAl3ncybS0mX0pcueiYhslIRLwZ5MW2-7MY0i3ob9xZISvXx4T4OMta3bIRrG_iUfL3N4ZNPbGyRtaWMk27vpgmaoeRRsXcs1X8s_KjLAd6L8_M15bt3AaQvDPMfWGWvb2nh56uP0jWKTWIDRL8TyBBHWVHNYANADM15pZ4EpXYEzBc_GF9Ecwe71XrQObcyoR_jq5yHMFkf4GQY-7xLA3xvj-Dcf3GK8pVReFkL_S3yOyK_ntzIiFkT4ATG7MA_B3smHL1wNF-x7R9Tv9kwalKiMg-WdL9W2IhNX4_VKLTZSrGg.jpg",
+  "last_processed_text": "ГПВ на 2 січня. За оновленнями графіків вимкнення світла у січні 2027 року слідкуйте на сайті Суспільного.",
   "last_processed_news_url": "https://t.me/suspilnesumy/50156",
   "gav_updated_at": "31.12 16:00",
   "sent_news_history": [
@@ -209,7 +243,7 @@
     }
   ],
   "last_processed_ukrenergo_url": "https://t.me/Ukrenergo/5801",
-  "gav_cleared_at": "01.01 18:45",
+  "gav_cleared_at": "01.01 21:45",
   "gav_cleared_by": "new_schedule",
   "community_outages": [],
   "last_tg_update_id": 624736760
