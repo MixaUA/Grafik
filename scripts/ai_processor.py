@@ -780,13 +780,8 @@ def process_community_outage_updates(db, kyiv_now):
             "reports": 1,
             "created_at": kyiv_now.strftime("%d.%m %H:%M"),
         }
-        # Прибираємо дубль/перетин в межах допуску ±30 хв
-        active_outages = [
-            o for o in active_outages
-            if not intervals_match(o["start_ts"], o["end_ts"], s_ts, e_ts)
-        ]
-        active_outages.append(new_entry)
-        active_outages.sort(key=lambda x: x["start_ts"])
+        # Кожен новий ввід повністю замінює попереднє активне аварійне вікно
+        active_outages = [new_entry]
         db["community_outages"] = active_outages
         changed = True
 
