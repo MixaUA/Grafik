@@ -261,17 +261,6 @@
   "last_processed_ukrenergo_url": "https://t.me/Ukrenergo/5801",
   "gav_cleared_at": "31.12 19:00",
   "gav_cleared_by": "new_schedule",
-  "community_outages": [
-    {
-      "start_ts": 1798776000,
-      "end_ts": 1798858800,
-      "start_str": "06:00",
-      "end_str": "05:00",
-      "date_str": "01.01",
-      "source": "admin",
-      "reports": 1,
-      "created_at": "01.01 15:57"
-    }
-  ],
-  "last_tg_update_id": 624736759
+  "community_outages": [],
+  "last_tg_update_id": 624736760
 }
