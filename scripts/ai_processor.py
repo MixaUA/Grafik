@@ -331,6 +331,48 @@ NEWS_INTROS = [
     "Тримайте коротке оновлення, яке щойно з'явилося в мережі:",
 ]
 
+GAV_REMINDER_HTML = (
+    "⚠️ <b>Нагадування на час ГАВ</b>\n\n"
+    "Бот показує <b>базовий циклічний графік</b>. Під час аварійних відключень енергетики можуть додавати "
+    "позапланові «дірки» через перевантаження або ліміти — і про них ніде не попереджають заздалегідь.\n\n"
+    "Графік тут для орієнтиру, не як гарантія. Точних причин і часу відновлення під час ГАВ не знає ніхто, "
+    "окрім диспетчера обленерго. Дякую за розуміння 🙏"
+)
+GAV_REMINDER_PLAIN = (
+    "⚠️ Нагадування на час ГАВ\n\n"
+    "Бот показує базовий циклічний графік. Під час аварійних відключень енергетики можуть додавати "
+    "позапланові «дірки» через перевантаження або ліміти — і про них ніде не попереджають заздалегідь.\n\n"
+    "Графік тут для орієнтиру, не як гарантія. Точних причин і часу відновлення під час ГАВ не знає ніхто, "
+    "окрім диспетчера обленерго. Дякую за розуміння 🙏"
+)
+
+def send_gav_reminder():
+    """Відправляє окреме коротке нагадування про роботу графіка при активації ГАВ."""
+    bot_token = os.environ.get('TELEGRAM_TOKEN')
+    chat_id = os.environ.get('TELEGRAM_CHAT_ID')
+    if not bot_token or not chat_id:
+        print("⚠️ Не знайдено TELEGRAM_TOKEN або TELEGRAM_CHAT_ID в оточенні.")
+        return False
+
+    url = f"https://api.telegram.org/bot{bot_token}/sendMessage"
+    try:
+        payload = {'chat_id': chat_id, 'text': GAV_REMINDER_HTML, 'parse_mode': 'HTML'}
+        response = requests.post(url, json=payload, timeout=15)
+        if response.ok:
+            print("📢 Окреме нагадування на час ГАВ надіслано.")
+            return True
+        print(f"⚠️ Telegram помилка нагадування ГАВ (HTML): {response.status_code} — пробую plain text")
+        payload = {'chat_id': chat_id, 'text': GAV_REMINDER_PLAIN}
+        response = requests.post(url, json=payload, timeout=15)
+        if response.ok:
+            print("📢 Окреме нагадування на час ГАВ надіслано (plain text).")
+            return True
+        print(f"⚠️ Telegram помилка відправки нагадування ГАВ: {response.status_code} — {response.text}")
+        return False
+    except Exception as e:
+        print(f"❌ Помилка під час відправки нагадування ГАВ: {e}")
+        return False
+
 def send_to_telegram(text, img_url=None, source_label="Суспільне Суми", html_text=None):
     """Відправляє текстову новину або новину з фото в телеграм канал (зі збереженням HTML-розмітки і plain-фолбеком)."""
     bot_token = os.environ.get('TELEGRAM_TOKEN')
@@ -451,7 +493,12 @@ def main():
                     sent_history = db.get("sent_news_history", [])
                     gav_signal = detect_gav_signal(msg["text"])
                     if gav_signal:
+                        was_gav_active = bool(db.get("gav_active")) and (
+                            not db.get("gav_active_until") or time.time() < db.get("gav_active_until")
+                        )
                         apply_gav_signal(db, gav_signal, kyiv_now, reason=msg["text"], cleared_by="news")
+                        if gav_signal == "set" and not was_gav_active:
+                            send_gav_reminder()
                     if msg["msg_url"]:
                         db["last_processed_news_url"] = msg["msg_url"]
                     with open(db_path, 'w', encoding='utf-8') as f:
