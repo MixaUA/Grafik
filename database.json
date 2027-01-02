@@ -197,7 +197,7 @@
   },
   "last_processed_url": "https://cdn4.telesco.pe/file/eKa5aI5R0If-NyvTRRMYjaIldh6e84lVoyawOxMAl3ncybS0mX0pcueiYhslIRLwZ5MW2-7MY0i3ob9xZISvXx4T4OMta3bIRrG_iUfL3N4ZNPbGyRtaWMk27vpgmaoeRRsXcs1X8s_KjLAd6L8_M15bt3AaQvDPMfWGWvb2nh56uP0jWKTWIDRL8TyBBHWVHNYANADM15pZ4EpXYEzBc_GF9Ecwe71XrQObcyoR_jq5yHMFkf4GQY-7xLA3xvj-Dcf3GK8pVReFkL_S3yOyK_ntzIiFkT4ATG7MA_B3smHL1wNF-x7R9Tv9kwalKiMg-WdL9W2IhNX4_VKLTZSrGg.jpg",
   "last_processed_text": "ГПВ на 2 січня. За оновленнями графіків вимкнення світла у січні 2027 року слідкуйте на сайті Суспільного.",
-  "last_processed_news_url": "https://t.me/suspilnesumy/50209",
+  "last_processed_news_url": "https://t.me/suspilnesumy/50211",
   "gav_updated_at": "31.12 16:00",
   "sent_news_history": [
     {
@@ -246,7 +246,7 @@
   "gav_cleared_at": "01.01 21:45",
   "gav_cleared_by": "new_schedule",
   "community_outages": [],
-  "last_tg_update_id": 624736800,
+  "last_tg_update_id": 624736801,
   "grid_state": {
     "level": 0,
     "source": "subscribers",
@@ -255,7 +255,7 @@
     "slot_key": "2027-01-02_660-1200-on",
     "active_message_id": 2252,
     "reactions_on": 0,
-    "reactions_off": 18,
+    "reactions_off": 19,
     "active_message_ts": 1798884934,
     "last_ghost_ack_ts": 1798884931
   }
