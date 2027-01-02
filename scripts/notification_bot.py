@@ -337,6 +337,25 @@ def _normalize_grid_level(value):
         return GRID_DEFAULT_LEVEL
     return iv if iv in GRID_LEVELS else GRID_DEFAULT_LEVEL
 
+GRID_SOURCE_META = {
+    "subscribers": {
+        "badge": "ЗА РЕАКЦІЯМИ КОРИСТУВАЧІВ",
+        "caption": "👥 Створено за реакціями користувачів",
+        "short": "За реакціями користувачів",
+        "bg": "#EFF6FF",
+        "border": "#93C5FD",
+        "fg": "#1E40AF",
+    },
+    "admin": {
+        "badge": "ВІД АДМІНІСТРАТОРА",
+        "caption": "🛠 Створено адміністратором",
+        "short": "Від адміністратора",
+        "bg": "#F3E8FF",
+        "border": "#C4B5FD",
+        "fg": "#5B21B6",
+    },
+}
+
 def get_grid_state(db_path='database.json'):
     """Читає поточний стан батарейки мережі з database.json (read-only)."""
     default_state = {
@@ -978,6 +997,7 @@ def render_grid_emergency_card(
     site_display: str,
     grid_level: int = 0,
     source_note: str = "",
+    grid_source: str = "",
 ) -> bytes:
     """Генерує картку аварійного стану (0%): батарейка на своєму місці в шапці, живе повідомлення підписникам і легенда міні-батарейками."""
     from PIL import Image, ImageDraw
@@ -1057,9 +1077,16 @@ def render_grid_emergency_card(
 
     legend_levels = GRID_ACTIVE_LEGEND_LEVELS if lvl in GRID_ACTIVE_LEGEND_LEVELS else (0, 33, 66, 100)
 
+    src_meta = GRID_SOURCE_META.get((grid_source or "").strip().lower())
+    fsrc_pill = _load_card_font(sc(18), bold=True)
+    src_pill_h = 34 if src_meta else 0
+    src_pill_gap = 18 if src_meta else 0
+
     sub_h = 128
     msg_panel_h = (
         38
+        + src_pill_h
+        + src_pill_gap
         + 46
         + 20
         + len(body_lines) * 36
@@ -1150,6 +1177,16 @@ def render_grid_emergency_card(
         radius=sc(24), fill=PANEL_BG, outline=PANEL_BORDER, width=sc(2)
     )
     my = y + 38
+    if src_meta:
+        sbadge = src_meta["badge"]
+        sb_bb = draw.textbbox((0, 0), sbadge, font=fsrc_pill)
+        sb_w = (sb_bb[2] - sb_bb[0]) / S + 34
+        draw.rounded_rectangle(
+            [sc(W / 2 - sb_w / 2), sc(my), sc(W / 2 + sb_w / 2), sc(my + src_pill_h)],
+            radius=sc(src_pill_h / 2), fill=src_meta["bg"], outline=src_meta["border"], width=sc(2)
+        )
+        draw.text((sc(W / 2), sc(my + src_pill_h / 2)), sbadge, font=fsrc_pill, fill=src_meta["fg"], anchor="mm")
+        my += src_pill_h + src_pill_gap
     draw.text((sc(W / 2), sc(my + 22)), msg_title, font=fmsg_title, fill=TEXT_DARK, anchor="mm")
     my += 46 + 20
     for bline in body_lines:
@@ -1236,6 +1273,8 @@ def render_daily_schedule_card(
     badge_fg: str = None,
     extra_note: str = "",
     grid_level: int = 66,
+    grid_source: str = "",
+    grid_source_note: str = "",
 ) -> bytes:
     """Генерує легку JPEG-картку графіка в пам'яті (BytesIO), не зберігаючи файли на диск."""
     from PIL import Image, ImageDraw
@@ -1313,6 +1352,16 @@ def render_daily_schedule_card(
     disc_line_h = 26
     disc_h = disc_title_h + 4 + len(disc_lines) * disc_line_h
 
+    src_meta = GRID_SOURCE_META.get((grid_source or "").strip().lower())
+    clean_src_note = (grid_source_note or "").strip().rstrip(".")
+    src_note_lines = (
+        _wrap_text_lines(tmp_draw, clean_src_note, fdisc, CONTENT_W - 44, S)
+        if (src_meta and clean_src_note)
+        else []
+    )
+    src_box_h = (22 + 26 + (len(src_note_lines) * 24 + 4 if src_note_lines else 0)) if src_meta else 0
+    src_box_gap = 18 if src_meta else 0
+
     note_lines = _wrap_text_lines(tmp_draw, extra_note, fdisc_b, CONTENT_W - 44, S) if extra_note else []
     note_h = (26 + len(note_lines) * 28) if note_lines else 0
     note_gap = 20 if note_lines else 0
@@ -1325,6 +1374,8 @@ def render_daily_schedule_card(
         + 56   # date
         + 28
         + 128  # substation box
+        + src_box_gap
+        + src_box_h
         + note_gap
         + note_h
         + 30
@@ -1395,6 +1446,20 @@ def render_daily_schedule_card(
     _draw_battery_widget(draw, sc(mb_x0), sc(y + 42), sc(mb_w), sc(mb_h), level=lvl, border_w=sc(3))
     draw.text((sc(mb_cx), sc(y + 104)), lmeta["short_sub"], font=f_bsub, fill=TEXT_SEC, anchor="mm")
     y += sub_h
+
+    if src_meta:
+        y += src_box_gap
+        draw.rounded_rectangle(
+            [sc(CX0), sc(y), sc(CX1), sc(y + src_box_h)],
+            radius=sc(16), fill=src_meta["bg"], outline=src_meta["border"], width=sc(2)
+        )
+        sy = y + 11 + 13
+        draw.text((sc(CX0 + 22), sc(sy)), src_meta["badge"], font=fdisc_b, fill=src_meta["fg"], anchor="lm")
+        sy += 24
+        for sline in src_note_lines:
+            draw.text((sc(CX0 + 22), sc(sy)), sline, font=fdisc, fill=src_meta["fg"], anchor="lm")
+            sy += 24
+        y += src_box_h
 
     if note_lines:
         y += note_gap
@@ -1583,9 +1648,17 @@ def send_daily_schedule_summary(now: datetime, merged_events):
     community_outages = get_community_outages()
     grid_state = get_grid_state()
     grid_level = grid_state["level"]
+    grid_source = grid_state["source"]
+    grid_source_note = grid_state["source_note"]
+    src_meta = GRID_SOURCE_META.get((grid_source or "").strip().lower())
+    src_cap_line = f"\n{src_meta['caption']}" if src_meta else ""
     reply_markup = build_grid_card_reply_markup(site_plain_url)
 
-    card_kwargs = {"grid_level": grid_level}
+    card_kwargs = {
+        "grid_level": grid_level,
+        "grid_source": grid_source,
+        "grid_source_note": grid_source_note,
+    }
     if community_outages:
         ranges_str = ", ".join(f"{o.get('start_str', '')}–{o.get('end_str', '')}" for o in community_outages if o.get('start_str') and o.get('end_str'))
         card_kwargs.update({
@@ -1606,10 +1679,12 @@ def send_daily_schedule_summary(now: datetime, merged_events):
             img_bytes = render_grid_emergency_card(
                 now, substation_name, queue_name, site_display,
                 grid_level=0,
-                source_note=grid_state["source_note"],
+                source_note=grid_source_note,
+                grid_source=grid_source,
             )
             caption = (
                 f"🚨 *{escape_markdown_v2(format_date_card_ua(now))}* · {escape_markdown_v2(queue_name)} · Аварійний режим"
+                f"{escape_markdown_v2(src_cap_line)}"
                 f"{escape_markdown_v2(vote_prompt)}"
             )
         else:
@@ -1627,6 +1702,7 @@ def send_daily_schedule_summary(now: datetime, merged_events):
             )
             caption = (
                 f"📅 *{escape_markdown_v2(format_date_card_ua(now))}* · {escape_markdown_v2(queue_name)}"
+                f"{escape_markdown_v2(src_cap_line)}"
                 f"{escape_markdown_v2(morning_line)}"
                 f"{escape_markdown_v2(note_line)}"
                 f"{escape_markdown_v2(vote_prompt)}"
@@ -2646,16 +2722,18 @@ def run_bot():
         print(f"  - {format_time_display(ev['start'])} -> {format_time_display(ev['end'])}")
     print("--------------------------------")
 
+    current_grid_level = get_grid_state()["level"]
+    if current_grid_level == 0:
+        print("❄️ Аварійний режим (0%) — усі розсилки заморожено (картка, нагадування, література, погода), щоб аварійна картка залишалась останньою.")
+        return
+
     if 0 <= now_h < 8:
         send_daily_schedule_summary(now, merged)
 
     gav_status = get_gav_status()
-    current_grid_level = get_grid_state()["level"]
     sent = False
     day_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
-    if current_grid_level == 0:
-        print("⏸️ Аварійний режим (0%) — планові нагадування та література на паузі.")
-    for i, ev in enumerate([] if current_grid_level == 0 else merged):
+    for i, ev in enumerate(merged):
         if ev['start'] <= now_m_total < ev['end']:
             diff = ev['end'] - now_m_total
             if 0 < diff <= 30:

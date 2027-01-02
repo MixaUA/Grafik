@@ -850,6 +850,10 @@ def _render_and_publish_grid_card(db, kyiv_now, slot_info, intro_text=""):
 
     date_str = html_lib.escape(nb.format_date_card_ua(slot_info["now_naive"]), quote=False)
     queue_str = html_lib.escape(slot_info["queue_name"], quote=False)
+    grid_source = str(gs.get("source") or "").strip().lower()
+    grid_source_note = str(gs.get("source_note") or "").strip()
+    src_meta = getattr(nb, "GRID_SOURCE_META", {}).get(grid_source)
+    src_cap_html = f"\n{html_lib.escape(src_meta['caption'], quote=False)}" if src_meta else ""
     intro_html = f"\n<i>{html_lib.escape(intro_text, quote=False)}</i>" if intro_text else ""
 
     if lvl == 0:
@@ -859,10 +863,11 @@ def _render_and_publish_grid_card(db, kyiv_now, slot_info, intro_text=""):
             slot_info["queue_name"],
             SITE_DISPLAY,
             grid_level=0,
-            source_note=gs.get("source_note", ""),
+            source_note=grid_source_note,
+            grid_source=grid_source,
         )
         caption = (
-            f"🚨 <b>{date_str}</b> · {queue_str} · Аварійний режим{intro_html}\n\n"
+            f"🚨 <b>{date_str}</b> · {queue_str} · Аварійний режим{src_cap_html}{intro_html}\n\n"
             f"Коли світло повернеться відповідно до графіку — підкажіть мені реакцією "
             f"(лише для абонентів: {queue_str}):\n"
             f"{REACTION_ON} — світло є · {REACTION_OFF} — світла немає\n"
@@ -879,9 +884,11 @@ def _render_and_publish_grid_card(db, kyiv_now, slot_info, intro_text=""):
             SITE_DISPLAY,
             preview_days=slot_info["preview_days"],
             grid_level=lvl,
+            grid_source=grid_source,
+            grid_source_note=grid_source_note,
         )
         caption = (
-            f"📅 <b>{date_str}</b> · {queue_str}{intro_html}{note_html}\n\n"
+            f"📅 <b>{date_str}</b> · {queue_str}{src_cap_html}{intro_html}{note_html}\n\n"
             f"Допоможіть мені тримати статус точним (лише для абонентів: {queue_str}):\n"
             f"{REACTION_ON} — світло є за графіком · {REACTION_OFF} — світла немає поза планом\n"
             f"Зміна при різниці від {GRID_VOTE_THRESHOLD} реакцій — і лише під цією (останньою) карткою. "
@@ -1148,106 +1155,129 @@ def main():
             with open(db_path, 'w', encoding='utf-8') as f:
                 json.dump(db, f, ensure_ascii=False, indent=2)
 
+    # ============================================================
+    # БЛОК 1.8 (виконується першим): РЕАКЦІЇ ⚡/👻 ТА ТРИГЕРИ АДМІНА (0 / 66)
+    # ============================================================
+    if process_community_outage_updates(db, kyiv_now):
+        with open(db_path, 'w', encoding='utf-8') as f:
+            json.dump(db, f, ensure_ascii=False, indent=2)
+
+    is_emergency_freeze = (
+        isinstance(db.get("grid_state"), dict)
+        and int(db["grid_state"].get("level", GRID_DEFAULT_LEVEL)) == 0
+    )
+
     sent_history = db.get("sent_news_history", [])
 
     # ============================================================
     # БЛОК 1: ОПЕРАТИВНІ НОВИНИ — СУСПІЛЬНЕ СУМИ
     # ============================================================
     if all_msgs:
-        last_news_url = db.get("last_processed_news_url")
-        last_news_id = extract_post_id(last_news_url)
-        pending_news = []
+        if is_emergency_freeze:
+            latest_sp_url = next((m["msg_url"] for m in reversed(all_msgs) if m.get("msg_url")), None)
+            if latest_sp_url and db.get("last_processed_news_url") != latest_sp_url:
+                db["last_processed_news_url"] = latest_sp_url
+                with open(db_path, 'w', encoding='utf-8') as f:
+                    json.dump(db, f, ensure_ascii=False, indent=2)
+            print("❄️ Аварійний режим (0%) — пересилання новин Суспільне Суми заморожено.")
+        else:
+            last_news_url = db.get("last_processed_news_url")
+            last_news_id = extract_post_id(last_news_url)
+            pending_news = []
 
-        for msg in reversed(all_msgs):
-            msg_id = msg.get("post_id")
-            if last_news_url and msg["msg_url"] == last_news_url:
-                break  # Дійшли до вже обробленого повідомлення, зупиняємо пошук
-            if last_news_id is not None and msg_id is not None and msg_id <= last_news_id:
-                break  # Не повертаємося до старіших постів
+            for msg in reversed(all_msgs):
+                msg_id = msg.get("post_id")
+                if last_news_url and msg["msg_url"] == last_news_url:
+                    break  # Дійшли до вже обробленого повідомлення, зупиняємо пошук
+                if last_news_id is not None and msg_id is not None and msg_id <= last_news_id:
+                    break  # Не повертаємося до старіших постів
 
-            if check_text_keywords(msg["text"]):
-                if is_duplicate_news(msg["text"], sent_history, post_id=msg_id, source="suspilne"):
-                    print(f"⏭️ Пропущено дубль новини (ID {msg_id}).")
-                    continue
-                pending_news.append(msg)
+                if check_text_keywords(msg["text"]):
+                    if is_duplicate_news(msg["text"], sent_history, post_id=msg_id, source="suspilne"):
+                        print(f"⏭️ Пропущено дубль новини (ID {msg_id}).")
+                        continue
+                    pending_news.append(msg)
 
-        # Обмежуємо кількість за один запуск і відправляємо в хронологічному порядку
-        if pending_news:
-            to_send = list(reversed(pending_news[:3]))
-            for msg in to_send:
-                print(f"📰 Знайдено важливу новину про енергетику! Пересилаю...")
-                if send_to_telegram(msg["text"], msg["url"], source_label="Суспільне Суми", html_text=msg.get("html_text")):
-                    record_sent_news(db, msg["text"], post_id=msg.get("post_id"), source="suspilne")
-                    sent_history = db.get("sent_news_history", [])
-                    gav_signal = detect_gav_signal(msg["text"])
-                    if gav_signal:
-                        was_gav_active = bool(db.get("gav_active")) and (
-                            not db.get("gav_active_until") or time.time() < db.get("gav_active_until")
-                        )
-                        apply_gav_signal(db, gav_signal, kyiv_now, reason=msg["text"], cleared_by="news")
-                        if gav_signal == "set" and not was_gav_active:
-                            send_gav_reminder()
-                    if msg["msg_url"]:
-                        db["last_processed_news_url"] = msg["msg_url"]
-                    with open(db_path, 'w', encoding='utf-8') as f:
-                        json.dump(db, f, ensure_ascii=False, indent=2)
-                else:
-                    print("⚠️ Не вдалося надіслати новину — спробую наступного разу.")
-                    break
+            # Обмежуємо кількість за один запуск і відправляємо в хронологічному порядку
+            if pending_news:
+                to_send = list(reversed(pending_news[:3]))
+                for msg in to_send:
+                    print(f"📰 Знайдено важливу новину про енергетику! Пересилаю...")
+                    if send_to_telegram(msg["text"], msg["url"], source_label="Суспільне Суми", html_text=msg.get("html_text")):
+                        record_sent_news(db, msg["text"], post_id=msg.get("post_id"), source="suspilne")
+                        sent_history = db.get("sent_news_history", [])
+                        gav_signal = detect_gav_signal(msg["text"])
+                        if gav_signal:
+                            was_gav_active = bool(db.get("gav_active")) and (
+                                not db.get("gav_active_until") or time.time() < db.get("gav_active_until")
+                            )
+                            apply_gav_signal(db, gav_signal, kyiv_now, reason=msg["text"], cleared_by="news")
+                            if gav_signal == "set" and not was_gav_active:
+                                send_gav_reminder()
+                        if msg["msg_url"]:
+                            db["last_processed_news_url"] = msg["msg_url"]
+                        with open(db_path, 'w', encoding='utf-8') as f:
+                            json.dump(db, f, ensure_ascii=False, indent=2)
+                    else:
+                        print("⚠️ Не вдалося надіслати новину — спробую наступного разу.")
+                        break
     else:
         print("☕ Не вдалося отримати дописи з каналу Суспільне Суми.")
 
     # ============================================================
     # БЛОК 1.5: ОПЕРАТИВНІ НОВИНИ — НЕК «УКРЕНЕРГО» (без зміни ГАВ)
     # ============================================================
-    ukrenergo_msgs = get_latest_messages("https://t.me/s/Ukrenergo")
-    if ukrenergo_msgs:
-        last_ue_url = db.get("last_processed_ukrenergo_url")
-        if not last_ue_url:
-            # Перший запуск: фіксуємо поточний верхній пост, щоб не спамити старими новинами
+    if is_emergency_freeze:
+        ukrenergo_msgs = get_latest_messages("https://t.me/s/Ukrenergo")
+        if ukrenergo_msgs:
             latest_ue_url = next((m["msg_url"] for m in reversed(ukrenergo_msgs) if m.get("msg_url")), None)
-            if latest_ue_url:
+            if latest_ue_url and db.get("last_processed_ukrenergo_url") != latest_ue_url:
                 db["last_processed_ukrenergo_url"] = latest_ue_url
                 with open(db_path, 'w', encoding='utf-8') as f:
                     json.dump(db, f, ensure_ascii=False, indent=2)
-                print(f"🔖 Ініціалізовано точку відліку НЕК «Укренерго»: {latest_ue_url}")
-        else:
-            last_ue_id = extract_post_id(last_ue_url)
-            pending_ue = []
-            for msg in reversed(ukrenergo_msgs):
-                msg_id = msg.get("post_id")
-                if msg["msg_url"] == last_ue_url:
-                    break
-                if last_ue_id is not None and msg_id is not None and msg_id <= last_ue_id:
-                    break
-                if is_ukrenergo_relevant(msg["text"]):
-                    if is_duplicate_news(msg["text"], sent_history, post_id=msg_id, source="ukrenergo"):
-                        print(f"⏭️ Пропущено дубль новини Укренерго (ID {msg_id}).")
-                        continue
-                    pending_ue.append(msg)
-
-            if pending_ue:
-                for msg in reversed(pending_ue[:2]):
-                    print("⚡ Знайдено релевантне повідомлення НЕК «Укренерго»! Пересилаю...")
-                    if send_to_telegram(msg["text"], msg["url"], source_label="НЕК «Укренерго»", html_text=msg.get("html_text")):
-                        record_sent_news(db, msg["text"], post_id=msg.get("post_id"), source="ukrenergo")
-                        sent_history = db.get("sent_news_history", [])
-                        if msg["msg_url"]:
-                            db["last_processed_ukrenergo_url"] = msg["msg_url"]
-                        with open(db_path, 'w', encoding='utf-8') as f:
-                            json.dump(db, f, ensure_ascii=False, indent=2)
-                    else:
-                        print("⚠️ Не вдалося надіслати новину Укренерго — спробую наступного разу.")
-                        break
+        print("❄️ Аварійний режим (0%) — пересилання новин НЕК «Укренерго» заморожено.")
     else:
-        print("☕ Не вдалося отримати дописи з каналу НЕК «Укренерго».")
+        ukrenergo_msgs = get_latest_messages("https://t.me/s/Ukrenergo")
+        if ukrenergo_msgs:
+            last_ue_url = db.get("last_processed_ukrenergo_url")
+            if not last_ue_url:
+                # Перший запуск: фіксуємо поточний верхній пост, щоб не спамити старими новинами
+                latest_ue_url = next((m["msg_url"] for m in reversed(ukrenergo_msgs) if m.get("msg_url")), None)
+                if latest_ue_url:
+                    db["last_processed_ukrenergo_url"] = latest_ue_url
+                    with open(db_path, 'w', encoding='utf-8') as f:
+                        json.dump(db, f, ensure_ascii=False, indent=2)
+                    print(f"🔖 Ініціалізовано точку відліку НЕК «Укренерго»: {latest_ue_url}")
+            else:
+                last_ue_id = extract_post_id(last_ue_url)
+                pending_ue = []
+                for msg in reversed(ukrenergo_msgs):
+                    msg_id = msg.get("post_id")
+                    if msg["msg_url"] == last_ue_url:
+                        break
+                    if last_ue_id is not None and msg_id is not None and msg_id <= last_ue_id:
+                        break
+                    if is_ukrenergo_relevant(msg["text"]):
+                        if is_duplicate_news(msg["text"], sent_history, post_id=msg_id, source="ukrenergo"):
+                            print(f"⏭️ Пропущено дубль новини Укренерго (ID {msg_id}).")
+                            continue
+                        pending_ue.append(msg)
 
-    # ============================================================
-    # БЛОК 1.8: ПРИВАТНИЙ ВВІД АВАРІЙНИХ ВІКОН («НАРОДНИЙ ГРАФІК»)
-    # ============================================================
-    if process_community_outage_updates(db, kyiv_now):
-        with open(db_path, 'w', encoding='utf-8') as f:
-            json.dump(db, f, ensure_ascii=False, indent=2)
+                if pending_ue:
+                    for msg in reversed(pending_ue[:2]):
+                        print("⚡ Знайдено релевантне повідомлення НЕК «Укренерго»! Пересилаю...")
+                        if send_to_telegram(msg["text"], msg["url"], source_label="НЕК «Укренерго»", html_text=msg.get("html_text")):
+                            record_sent_news(db, msg["text"], post_id=msg.get("post_id"), source="ukrenergo")
+                            sent_history = db.get("sent_news_history", [])
+                            if msg["msg_url"]:
+                                db["last_processed_ukrenergo_url"] = msg["msg_url"]
+                            with open(db_path, 'w', encoding='utf-8') as f:
+                                json.dump(db, f, ensure_ascii=False, indent=2)
+                        else:
+                            print("⚠️ Не вдалося надіслати новину Укренерго — спробую наступного разу.")
+                            break
+        else:
+            print("☕ Не вдалося отримати дописи з каналу НЕК «Укренерго».")
 
     if not all_msgs:
         return
