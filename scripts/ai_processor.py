@@ -865,6 +865,7 @@ def _render_and_publish_grid_card(db, kyiv_now, slot_info, intro_text=""):
             grid_level=0,
             source_note=grid_source_note,
             grid_source=grid_source,
+            timeline=slot_info["timeline"],
         )
         caption = (
             f"🚨 <b>{date_str}</b> · {queue_str} · Аварійний режим{src_cap_html}{intro_html}\n\n"

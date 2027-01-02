@@ -998,6 +998,7 @@ def render_grid_emergency_card(
     grid_level: int = 0,
     source_note: str = "",
     grid_source: str = "",
+    timeline=None,
 ) -> bytes:
     """Генерує картку аварійного стану (0%): батарейка на своєму місці в шапці, живе повідомлення підписникам і легенда міні-батарейками."""
     from PIL import Image, ImageDraw
@@ -1093,6 +1094,11 @@ def render_grid_emergency_card(
         + ((22 + 2 + 20 + len(hint_lines) * 32) if hint_lines else 0)
         + 36
     )
+    ref_timeline = list(timeline) if (lvl == 0 and timeline) else []
+    ref_row_h = 44
+    ref_box_h = (22 + 30 + 16 + 36 + 18 + len(ref_timeline) * ref_row_h + 20) if ref_timeline else 0
+    ref_box_gap = 26 if ref_timeline else 0
+
     leg_row_h = 74
     leg_row_gap = 14
     leg_block_h = 44 + len(legend_levels) * leg_row_h + (len(legend_levels) - 1) * leg_row_gap
@@ -1111,6 +1117,8 @@ def render_grid_emergency_card(
         + sub_h       # substation box (same anchor battery)
         + 28
         + msg_panel_h # human-friendly notice panel
+        + ref_box_gap
+        + ref_box_h   # dimmed reference schedule for comparison
         + 30
         + leg_block_h # active states with mini batteries
         + 24
@@ -1180,7 +1188,7 @@ def render_grid_emergency_card(
     if src_meta:
         sbadge = src_meta["badge"]
         sb_bb = draw.textbbox((0, 0), sbadge, font=fsrc_pill)
-        sb_w = (sb_bb[2] - sb_bb[0]) / S + 34
+        sb_w = (sb_bb[2] - sb_bb[0]) / S + 56
         draw.rounded_rectangle(
             [sc(W / 2 - sb_w / 2), sc(my), sc(W / 2 + sb_w / 2), sc(my + src_pill_h)],
             radius=sc(src_pill_h / 2), fill=src_meta["bg"], outline=src_meta["border"], width=sc(2)
@@ -1199,7 +1207,76 @@ def render_grid_emergency_card(
         for hline in hint_lines:
             draw.text((sc(W / 2), sc(my + 14)), hline, font=fmsg_hint, fill=TEXT_SEC, anchor="mm")
             my += 32
-    y += msg_panel_h + 30
+    y += msg_panel_h
+
+    # 4.5. Приглушений (затемнений) довідковий графік на сьогодні для порівняння
+    if ref_timeline:
+        y += ref_box_gap
+        fref_t = _load_card_font(sc(22), bold=True)
+        fref_tag = _load_card_font(sc(17), bold=True)
+        fref_bar = _load_card_font(sc(18), bold=True)
+        fref_pill = _load_card_font(sc(20), bold=True)
+        fref_row = _load_card_font(sc(21), bold=False)
+
+        draw.rounded_rectangle(
+            [sc(CX0), sc(y), sc(CX1), sc(y + ref_box_h)],
+            radius=sc(22), fill="#F4F5F7", outline="#E2E5EA", width=sc(2)
+        )
+        ry = y + 22
+        rx0 = CX0 + 24
+        rx1 = CX1 - 24
+        draw.text((sc(rx0), sc(ry + 15)), "Поточний графік", font=fref_t, fill="#6B7280", anchor="lm")
+        rtag = "Аварія!"
+        rtb = draw.textbbox((0, 0), rtag, font=fref_tag)
+        rtw = (rtb[2] - rtb[0]) / S + 32
+        rth = 28
+        draw.rounded_rectangle(
+            [sc(rx1 - rtw), sc(ry + 1), sc(rx1), sc(ry + 1 + rth)],
+            radius=sc(rth / 2), fill="#FBE3E3"
+        )
+        draw.text((sc(rx1 - rtw / 2), sc(ry + 1 + rth / 2)), rtag, font=fref_tag, fill="#B53030", anchor="mm")
+        ry += 30 + 16
+
+        # Приглушена 24-годинна шкала
+        rbar_w = rx1 - rx0
+        rbar_h = 36
+        rgap = 5
+        for idx, slot in enumerate(ref_timeline):
+            sx0 = rx0 + (slot['start'] / 1440.0) * rbar_w
+            sx1 = rx0 + (slot['end'] / 1440.0) * rbar_w
+            if idx > 0:
+                sx0 += rgap / 2
+            if idx < len(ref_timeline) - 1:
+                sx1 -= rgap / 2
+            seg_fill = "#B5CFC3" if slot['type'] == 'on' else "#DEC1C1"
+            rr = min(10, max(2, (sx1 - sx0) / 2))
+            draw.rounded_rectangle([sc(sx0), sc(ry), sc(sx1), sc(ry + rbar_h)], radius=sc(rr), fill=seg_fill)
+            lbl = _fmt_bar_dur(slot['start'], slot['end'])
+            ltb = draw.textbbox((0, 0), lbl, font=fref_bar)
+            ltw = (ltb[2] - ltb[0]) / S
+            if ltw <= (sx1 - sx0) - 12:
+                draw.text((sc((sx0 + sx1) / 2), sc(ry + rbar_h / 2)), lbl, font=fref_bar, fill="#4B5563", anchor="mm")
+        ry += rbar_h + 18
+
+        # Компактні приглушені інтервали
+        for slot in ref_timeline:
+            is_on = (slot['type'] == 'on')
+            s_lbl = format_time_display(slot['start'])
+            e_lbl = "00:00" if slot['end'] == 1440 else format_time_display(slot['end'])
+            t_range = f"{s_lbl} – {e_lbl}"
+            dur_w = calculate_duration_from_min(slot['start'], slot['end']).rstrip(".")
+            st_w = "зі світлом" if is_on else "без світла"
+            p_bg = "#E6EEEA" if is_on else "#EFE4E4"
+            p_fg = "#4B6B5C" if is_on else "#7A5252"
+            pw, ph = 176, 32
+            py = ry + (ref_row_h - ph) / 2
+            draw.rounded_rectangle([sc(rx0), sc(py), sc(rx0 + pw), sc(py + ph)], radius=sc(ph / 2), fill=p_bg)
+            draw.text((sc(rx0 + pw / 2), sc(py + ph / 2)), t_range, font=fref_pill, fill=p_fg, anchor="mm")
+            draw.text((sc(rx0 + pw + 20), sc(ry + ref_row_h / 2)), f"{dur_w} · {st_w}", font=fref_row, fill="#6B7280", anchor="lm")
+            ry += ref_row_h
+        y += ref_box_h
+
+    y += 30
 
     # 5. Шкала доступності мережі (активні стани — міні-батарейками зліва)
     draw.text((sc(CX0 + 6), sc(y + 16)), "Як читати індикатор стану", font=fleg_t, fill=TEXT_DARK, anchor="lm")
@@ -1681,6 +1758,7 @@ def send_daily_schedule_summary(now: datetime, merged_events):
                 grid_level=0,
                 source_note=grid_source_note,
                 grid_source=grid_source,
+                timeline=timeline,
             )
             caption = (
                 f"🚨 *{escape_markdown_v2(format_date_card_ua(now))}* · {escape_markdown_v2(queue_name)} · Аварійний режим"
