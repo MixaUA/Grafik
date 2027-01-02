@@ -176,17 +176,20 @@ def send_telegram_message(message_text, button_text=None, button_url=None):
         return False
     return True
 
-def send_telegram_photo(png_bytes, caption=None, button_text=None, button_url=None):
+def _send_telegram_photo_ex(png_bytes, caption=None, button_text=None, button_url=None, reply_markup=None):
+    """Надсилає фото в Telegram і повертає кортеж (ok, message_id)."""
     bot_token = os.environ.get('TELEGRAM_TOKEN')
     chat_id = os.environ.get('TELEGRAM_CHAT_ID')
     if not bot_token or not chat_id:
-        return False
+        return (False, None)
     url = f"https://api.telegram.org/bot{bot_token}/sendPhoto"
     data = {'chat_id': chat_id}
     if caption:
         data['caption'] = caption
         data['parse_mode'] = 'MarkdownV2'
-    if button_text and button_url:
+    if reply_markup is not None:
+        data['reply_markup'] = json.dumps(reply_markup)
+    elif button_text and button_url:
         data['reply_markup'] = json.dumps({
             'inline_keyboard': [[{'text': button_text, 'url': button_url}]]
         })
@@ -195,11 +198,22 @@ def send_telegram_photo(png_bytes, caption=None, button_text=None, button_url=No
         response = requests.post(url, data=data, files=files, timeout=20)
     except Exception as e:
         print(f"⚠️ Telegram sendPhoto помилка мережі/таймауту: {e}")
-        return False
+        return (False, None)
     if not response.ok:
         print(f"⚠️ Telegram sendPhoto відповів помилкою: {response.status_code} — {response.text}")
-        return False
-    return True
+        return (False, None)
+    msg_id = None
+    try:
+        msg_id = (response.json().get("result") or {}).get("message_id")
+    except Exception:
+        pass
+    return (True, msg_id)
+
+def send_telegram_photo(png_bytes, caption=None, button_text=None, button_url=None, reply_markup=None):
+    ok, _ = _send_telegram_photo_ex(
+        png_bytes, caption=caption, button_text=button_text, button_url=button_url, reply_markup=reply_markup
+    )
+    return ok
 
 SCHEDULE_INACTIVE_NOTE = "На час аварійних відключень графік НЕ ДІЄ!"
 OBL_GAV_QUEUE_NOTE = "Черга за графіками аварійних відключень не співпадає з чергою при погодинних, зверніть на це увагу!"
@@ -243,6 +257,131 @@ def get_community_outages(db_path='database.json'):
     except Exception as e:
         print(f"⚠️ Не вдалося прочитати community_outages: {e}")
         return []
+
+GRID_DEFAULT_LEVEL = 66
+GRID_VOTE_THRESHOLD = 10  # різниця між реакціями (👻 - ⚡ >= 10 або ⚡ - 👻 >= 10)
+REACTION_ON = "⚡"
+REACTION_OFF = "👻"
+GRID_ACTIVE_LEGEND_LEVELS = (0, 66)  # пізніше (0, 33, 66, 100), коли буде адмін із даними
+GRID_MODE_NOTES = {
+    66: "Режим 48/24: підстанція зараз живить 2 із 3 черг одночасно — так система лишається стійкою без перевантаження, а кожна черга має рівний цикл за 3 доби.",
+    0: "При дефіциті резерву позапланове вимкнення захищає обладнання підстанції.",
+}
+GRID_LEVELS = {
+    0: {
+        "level": 0,
+        "segments": 0,
+        "range": "0–33%",
+        "title": "Аварійний режим",
+        "legend_desc": "графік на паузі",
+        "short_sub": "Поза графіком",
+        "header": "АВАРІЙНИЙ РЕЖИМ",
+        "badge": "Не діє",
+        "accent": "#DC4C4C",
+        "row_bg": "#FBE8E8",
+        "row_border": "#DC4C4C",
+        "pill_bg": "#FBE3E3",
+        "pill_fg": "#B53030",
+    },
+    33: {
+        "level": 33,
+        "segments": 2,
+        "range": "33–66%",
+        "title": "Жорсткі обмеження (24/48)",
+        "legend_desc": "1 черга з 3",
+        "short_sub": "Режим 24/48",
+        "header": "ГРАФІК ВІДКЛЮЧЕНЬ",
+        "badge": "Обмеження",
+        "accent": "#F59E0B",
+        "row_bg": "#F7EBD2",
+        "row_border": "#F59E0B",
+        "pill_bg": "#FEF3C7",
+        "pill_fg": "#92400E",
+    },
+    66: {
+        "level": 66,
+        "segments": 3,
+        "range": "66–100%",
+        "title": "Стандартний режим (48/24)",
+        "legend_desc": "2 із 3 черг одночасно",
+        "short_sub": "Режим 48/24",
+        "header": "ГРАФІК ВІДКЛЮЧЕНЬ",
+        "badge": "Сьогодні",
+        "accent": "#169E60",
+        "row_bg": "#D9ECE2",
+        "row_border": "#169E60",
+        "pill_bg": "#DCF3E5",
+        "pill_fg": "#117A48",
+    },
+    100: {
+        "level": 100,
+        "segments": 4,
+        "range": "100%",
+        "title": "Без обмежень",
+        "legend_desc": "усі 3 черги",
+        "short_sub": "Без відключень",
+        "header": "СТАН МЕРЕЖІ",
+        "badge": "Без обмежень",
+        "accent": "#169E60",
+        "row_bg": "#DCE8E1",
+        "row_border": "#169E60",
+        "pill_bg": "#DCF3E5",
+        "pill_fg": "#117A48",
+    },
+}
+
+def _normalize_grid_level(value):
+    try:
+        iv = int(value)
+    except Exception:
+        return GRID_DEFAULT_LEVEL
+    return iv if iv in GRID_LEVELS else GRID_DEFAULT_LEVEL
+
+def get_grid_state(db_path='database.json'):
+    """Читає поточний стан батарейки мережі з database.json (read-only)."""
+    default_state = {
+        "level": GRID_DEFAULT_LEVEL,
+        "source": "default",
+        "source_note": "",
+        "updated_at": "",
+        "slot_key": "",
+        "active_message_id": 0,
+        "reactions_on": 0,
+        "reactions_off": 0,
+    }
+    try:
+        if not os.path.exists(db_path):
+            return default_state
+        with open(db_path, 'r', encoding='utf-8') as f:
+            db = json.load(f)
+        gs = db.get("grid_state")
+        if not isinstance(gs, dict):
+            return default_state
+        amid = gs.get("active_message_id", 0)
+        return {
+            "level": _normalize_grid_level(gs.get("level", GRID_DEFAULT_LEVEL)),
+            "source": str(gs.get("source") or "default"),
+            "source_note": str(gs.get("source_note") or "").strip(),
+            "updated_at": str(gs.get("updated_at") or "").strip(),
+            "slot_key": str(gs.get("slot_key") or "").strip(),
+            "active_message_id": int(amid) if isinstance(amid, int) else 0,
+            "reactions_on": int(gs.get("reactions_on", 0) or 0),
+            "reactions_off": int(gs.get("reactions_off", 0) or 0),
+        }
+    except Exception as e:
+        print(f"⚠️ Не вдалося прочитати grid_state: {e}")
+        return default_state
+
+def is_planned_off_now(merged_events, now_m_total):
+    """Перевіряє, чи зараз за плановим графіком світло має бути вимкнене."""
+    for ev in merged_events or []:
+        if ev['start'] <= now_m_total < ev['end']:
+            return True
+    return False
+
+def build_grid_card_reply_markup(site_url):
+    """Чиста inline-кнопка під карткою (голосування працює через реакції ⚡ / 👻)."""
+    return {'inline_keyboard': [[{'text': 'Повний графік ↗', 'url': site_url}]]}
 
 def merge_community_outages(base_events, day_start_dt, outages):
     """Накладає підтверджені аварійні інтервали поверх базових подій без зміни формули циклу."""
@@ -749,6 +888,78 @@ def _draw_plug_icon(draw, x, y, s, color):
     # cord
     draw.line([(x + 0.50 * s, y + 0.72 * s), (x + 0.50 * s, y + 0.95 * s)], fill=color, width=w)
 
+def _draw_warning_triangle_icon(draw, x, y, s, color):
+    """Малює червоний трикутник попередження з білим знаком оклику."""
+    pts = [
+        (x + 0.50 * s, y + 0.08 * s),
+        (x + 0.94 * s, y + 0.88 * s),
+        (x + 0.06 * s, y + 0.88 * s),
+    ]
+    draw.polygon(pts, fill=color)
+    draw.line(pts + [pts[0]], fill=color, width=max(2, int(round(s * 0.08))), joint="curve")
+    bar_w = max(2, int(round(s * 0.11)))
+    draw.line([(x + 0.50 * s, y + 0.34 * s), (x + 0.50 * s, y + 0.62 * s)], fill="#FFFFFF", width=bar_w)
+    r = max(2, int(round(s * 0.065)))
+    cx, cy = x + 0.50 * s, y + 0.75 * s
+    draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill="#FFFFFF")
+
+def _draw_battery_widget(draw, x, y, w, h, level, border_w=4, big_zero_font=None):
+    """Малює 4-сегментну горизонтальну батарейку (стани 0 / 33 / 66 / 100%)."""
+    lvl = _normalize_grid_level(level)
+    meta = GRID_LEVELS[lvl]
+    segments = meta["segments"]
+
+    nub_w = max(6, int(round(w * 0.065)))
+    nub_h = int(round(h * 0.42))
+    body_w = w - nub_w
+    outer_color = "#DC4C4C" if lvl == 0 else "#6B7280"
+    outer_r = int(round(h * 0.22))
+    body_bg = "#FDF2F2" if lvl == 0 else "#FFFFFF"
+
+    # Основний корпус
+    draw.rounded_rectangle(
+        [x, y, x + body_w, y + h],
+        radius=outer_r, fill=body_bg, outline=outer_color, width=border_w
+    )
+    # Правий контакт (плюс)
+    nub_y0 = y + (h - nub_h) / 2
+    draw.rounded_rectangle(
+        [x + body_w - border_w, nub_y0, x + w, nub_y0 + nub_h],
+        radius=max(3, int(round(nub_w * 0.45))), fill=outer_color
+    )
+
+    # 4 внутрішні сегменти
+    pad = max(6, int(round(h * 0.16)))
+    gap = max(5, int(round(body_w * 0.025)))
+    inner_w = body_w - 2 * pad - 3 * gap
+    seg_w = inner_w / 4.0
+    seg_h = h - 2 * pad
+    seg_r = max(4, int(round(seg_h * 0.18)))
+
+    for idx in range(4):
+        sx0 = x + pad + idx * (seg_w + gap)
+        sy0 = y + pad
+        sx1 = sx0 + seg_w
+        sy1 = sy0 + seg_h
+        if lvl == 0:
+            if idx == 0:
+                s_fill = "#FBE8E8"
+                s_outline = "#DC4C4C"
+                s_bw = max(2, int(round(border_w * 0.45)))
+            else:
+                s_fill = "#FFFFFF"
+                s_outline = "#F2CACA"
+                s_bw = max(2, int(round(border_w * 0.40)))
+            draw.rounded_rectangle(
+                [sx0, sy0, sx1, sy1],
+                radius=seg_r, fill=s_fill, outline=s_outline, width=s_bw
+            )
+            if idx == 0 and big_zero_font is not None:
+                draw.text(((sx0 + sx1) / 2, (sy0 + sy1) / 2), "0%", font=big_zero_font, fill="#B53030", anchor="mm")
+        else:
+            s_fill = meta["accent"] if idx < segments else "#E2E5EA"
+            draw.rounded_rectangle([sx0, sy0, sx1, sy1], radius=seg_r, fill=s_fill)
+
 def _fmt_bar_dur(start_m, end_m):
     total = end_m - start_m
     h, m = divmod(total, 60)
@@ -759,6 +970,258 @@ def _fmt_bar_dur(start_m, end_m):
     if m == 30:
         return f"{h},5 год"
     return f"{h}г {m}хв"
+
+def render_grid_emergency_card(
+    now: datetime,
+    substation_name: str,
+    queue_name: str,
+    site_display: str,
+    grid_level: int = 0,
+    source_note: str = "",
+) -> bytes:
+    """Генерує картку аварійного стану (0%): батарейка на своєму місці в шапці, живе повідомлення підписникам і легенда міні-батарейками."""
+    from PIL import Image, ImageDraw
+
+    lvl = _normalize_grid_level(grid_level)
+    meta = GRID_LEVELS[lvl]
+
+    W = 920
+    PAD_OUTER = 28
+    CARD_PAD_X = 42
+    CARD_PAD_TOP = 38
+    CARD_PAD_BOTTOM = 38
+    CONTENT_W = W - 2 * PAD_OUTER - 2 * CARD_PAD_X
+    CX0 = PAD_OUTER + CARD_PAD_X
+    CX1 = W - PAD_OUTER - CARD_PAD_X
+
+    BG_OUTER = "#F2F4F7"
+    BG_CARD = "#FFFFFF"
+    BORDER_CARD = "#E2E5EA"
+    BG_SUB = "#F2F4F7"
+    TEXT_DARK = "#14171A"
+    TEXT_SEC = "#4B5563"
+    TEXT_MUTED = "#6B7280"
+    PANEL_BG = "#FDF2F2" if lvl == 0 else "#F8FAFC"
+    PANEL_BORDER = "#F5C2C2" if lvl == 0 else "#E2E5EA"
+
+    S = 2
+    def sc(v):
+        return int(round(v * S))
+
+    fe = _load_card_font(sc(25), bold=True)
+    fb = _load_card_font(sc(22), bold=True)
+    fd = _load_card_font(sc(44), bold=True)
+    fs = _load_card_font(sc(28), bold=True)
+    fq = _load_card_font(sc(38), bold=True)
+    f_bpct = _load_card_font(sc(28), bold=True)
+    f_bsub = _load_card_font(sc(18), bold=False)
+    fmsg_title = _load_card_font(sc(36), bold=True)
+    fmsg_body = _load_card_font(sc(26), bold=False)
+    fmsg_hint = _load_card_font(sc(23), bold=False)
+    fleg_t = _load_card_font(sc(27), bold=True)
+    fleg_b = _load_card_font(sc(23), bold=True)
+    fleg = _load_card_font(sc(22), bold=False)
+    fsrc = _load_card_font(sc(21), bold=False)
+    flu = _load_card_font(sc(25), bold=False)
+    fnote = _load_card_font(sc(21), bold=True)
+
+    tmp_img = Image.new("RGB", (W * S, 100), BG_OUTER)
+    tmp_draw = ImageDraw.Draw(tmp_img)
+
+    if lvl == 0:
+        msg_title = "Графік тимчасово на паузі"
+        if source_note:
+            clean_note = source_note.strip().rstrip(".")
+            msg_body = (
+                f"{clean_note}. Якщо світло повернеться відповідно до графіку — "
+                "поставте реакцію «блискавка» під цією карткою, і я все поверну."
+            )
+        else:
+            msg_body = (
+                "Фіксується позапланове відключення. Якщо світло повернеться відповідно "
+                "до графіку — поставте реакцію «блискавка» під цією карткою, і я все поверну."
+            )
+        msg_hint = f"Лише для абонентів: {queue_name}. Працює тільки під цією (останньою) карткою."
+        footer_note_text = GRID_MODE_NOTES[0]
+    else:
+        msg_title = meta["title"]
+        msg_body = f"Поточний орієнтовний режим: {meta['title']} ({meta['legend_desc']})."
+        msg_hint = f"Лише для абонентів: {queue_name}. Працює тільки під цією (останньою) карткою."
+        footer_note_text = "Як тільки світло повернеться відповідно до графіку,\nя поверну базовий цикл."
+
+    body_lines = _wrap_text_lines(tmp_draw, msg_body, fmsg_body, CONTENT_W - 76, S)
+    hint_lines = _wrap_text_lines(tmp_draw, msg_hint, fmsg_hint, CONTENT_W - 76, S) if msg_hint else []
+    footer_note_lines = []
+    for raw_part in footer_note_text.split("\n"):
+        footer_note_lines.extend(_wrap_text_lines(tmp_draw, raw_part, fnote, CONTENT_W - 40, S))
+
+    legend_levels = GRID_ACTIVE_LEGEND_LEVELS if lvl in GRID_ACTIVE_LEGEND_LEVELS else (0, 33, 66, 100)
+
+    sub_h = 128
+    msg_panel_h = (
+        38
+        + 46
+        + 20
+        + len(body_lines) * 36
+        + ((22 + 2 + 20 + len(hint_lines) * 32) if hint_lines else 0)
+        + 36
+    )
+    leg_row_h = 74
+    leg_row_gap = 14
+    leg_block_h = 44 + len(legend_levels) * leg_row_h + (len(legend_levels) - 1) * leg_row_gap
+    show_bottom_source = bool(source_note and lvl != 0)
+    src_block_h = (28 + 18) if show_bottom_source else 0
+    link_h = 68
+    footer_note_h = len(footer_note_lines) * 28
+
+    total_h = (
+        PAD_OUTER
+        + CARD_PAD_TOP
+        + 44          # header
+        + 26
+        + 56          # date
+        + 28
+        + sub_h       # substation box (same anchor battery)
+        + 28
+        + msg_panel_h # human-friendly notice panel
+        + 30
+        + leg_block_h # active states with mini batteries
+        + 24
+        + src_block_h
+        + link_h
+        + 18
+        + footer_note_h
+        + CARD_PAD_BOTTOM
+        + PAD_OUTER
+    )
+
+    img = Image.new("RGB", (W * S, total_h * S), BG_OUTER)
+    draw = ImageDraw.Draw(img)
+
+    draw.rounded_rectangle(
+        [sc(PAD_OUTER), sc(PAD_OUTER), sc(W - PAD_OUTER), sc(total_h - PAD_OUTER)],
+        radius=sc(32), fill=BG_CARD, outline=BORDER_CARD, width=sc(2)
+    )
+
+    y = PAD_OUTER + CARD_PAD_TOP
+
+    # 1. Шапка
+    if lvl == 0:
+        _draw_warning_triangle_icon(draw, sc(CX0), sc(y + 4), sc(34), meta["accent"])
+    else:
+        _draw_bolt_icon(draw, sc(CX0), sc(y + 4), sc(30), "#E5A11A")
+    draw.text((sc(CX0 + 44), sc(y + 21)), meta["header"], font=fe, fill="#2A2F36", anchor="lm")
+
+    bb = draw.textbbox((0, 0), meta["badge"], font=fb)
+    bw = (bb[2] - bb[0]) / S + 40
+    bh = 40
+    draw.rounded_rectangle(
+        [sc(CX1 - bw), sc(y + 1), sc(CX1), sc(y + 1 + bh)],
+        radius=sc(bh / 2), fill=meta["pill_bg"]
+    )
+    draw.text((sc(CX1 - bw / 2), sc(y + 1 + bh / 2)), meta["badge"], font=fb, fill=meta["pill_fg"], anchor="mm")
+    y += 44 + 26
+
+    # 2. Дата
+    draw.text((sc(CX0), sc(y + 28)), format_date_card_ua(now), font=fd, fill=TEXT_DARK, anchor="lm")
+    y += 56 + 28
+
+    # 3. Блок підстанції + батарейка НА ТОМУ Ж МІСЦІ, що й на головній картці
+    draw.rounded_rectangle(
+        [sc(CX0), sc(y), sc(CX1), sc(y + sub_h)],
+        radius=sc(22), fill=BG_SUB
+    )
+    _draw_plug_icon(draw, sc(CX0 + 26), sc(y + 24), sc(30), "#374151")
+    draw.text((sc(CX0 + 68), sc(y + 40)), substation_name, font=fs, fill=TEXT_DARK, anchor="lm")
+    draw.text((sc(CX0 + 28), sc(y + 90)), queue_name, font=fq, fill=TEXT_DARK, anchor="lm")
+
+    mb_w, mb_h = 200, 44
+    mb_x1 = CX1 - 28
+    mb_x0 = mb_x1 - mb_w
+    mb_cx = (mb_x0 + mb_x1) / 2
+    draw.text((sc(mb_cx), sc(y + 25)), f"{lvl}%", font=f_bpct, fill=meta["accent"] if lvl == 0 else TEXT_DARK, anchor="mm")
+    _draw_battery_widget(draw, sc(mb_x0), sc(y + 42), sc(mb_w), sc(mb_h), level=lvl, border_w=sc(3))
+    draw.text((sc(mb_cx), sc(y + 104)), meta["short_sub"], font=f_bsub, fill=TEXT_SEC, anchor="mm")
+    y += sub_h + 28
+
+    # 4. Блок живого звернення до підписників + пояснення, чому сталось
+    draw.rounded_rectangle(
+        [sc(CX0), sc(y), sc(CX1), sc(y + msg_panel_h)],
+        radius=sc(24), fill=PANEL_BG, outline=PANEL_BORDER, width=sc(2)
+    )
+    my = y + 38
+    draw.text((sc(W / 2), sc(my + 22)), msg_title, font=fmsg_title, fill=TEXT_DARK, anchor="mm")
+    my += 46 + 20
+    for bline in body_lines:
+        draw.text((sc(W / 2), sc(my + 16)), bline, font=fmsg_body, fill=TEXT_DARK, anchor="mm")
+        my += 36
+    if hint_lines:
+        my += 22
+        draw.line([(sc(CX0 + 44), sc(my)), (sc(CX1 - 44), sc(my))], fill=PANEL_BORDER, width=sc(2))
+        my += 2 + 20
+        for hline in hint_lines:
+            draw.text((sc(W / 2), sc(my + 14)), hline, font=fmsg_hint, fill=TEXT_SEC, anchor="mm")
+            my += 32
+    y += msg_panel_h + 30
+
+    # 5. Шкала доступності мережі (активні стани — міні-батарейками зліва)
+    draw.text((sc(CX0 + 6), sc(y + 16)), "Як читати індикатор стану", font=fleg_t, fill=TEXT_DARK, anchor="lm")
+    y += 44
+    for row_lvl in legend_levels:
+        rm = GRID_LEVELS[row_lvl]
+        is_active = (row_lvl == lvl)
+        draw.rounded_rectangle(
+            [sc(CX0), sc(y), sc(CX1), sc(y + leg_row_h)],
+            radius=sc(20),
+            fill=rm["row_bg"] if is_active else "#F4F6F8",
+            outline=rm["row_border"] if is_active else "#E2E5EA",
+            width=sc(3) if is_active else sc(1),
+        )
+        # Міні-батарейка зліва
+        mini_w, mini_h = 118, 34
+        mini_x = CX0 + 22
+        mini_y = y + (leg_row_h - mini_h) / 2
+        _draw_battery_widget(draw, sc(mini_x), sc(mini_y), sc(mini_w), sc(mini_h), level=row_lvl, border_w=sc(2))
+
+        # Текст праворуч від міні-батарейки (у 2 акуратні рядки)
+        tx = mini_x + mini_w + 22
+        draw.text((sc(tx), sc(y + 24)), f"{row_lvl}% · {rm['title']}", font=fleg_b, fill=TEXT_DARK, anchor="lm")
+        draw.text((sc(tx), sc(y + 52)), rm["legend_desc"], font=fleg, fill=TEXT_SEC, anchor="lm")
+
+        if is_active:
+            tag = "Зараз"
+            tb = draw.textbbox((0, 0), tag, font=f_bsub)
+            tw = (tb[2] - tb[0]) / S + 28
+            th = 32
+            tx1 = CX1 - 20
+            ty0 = y + (leg_row_h - th) / 2
+            draw.rounded_rectangle([sc(tx1 - tw), sc(ty0), sc(tx1), sc(ty0 + th)], radius=sc(th / 2), fill=rm["accent"])
+            draw.text((sc(tx1 - tw / 2), sc(ty0 + th / 2)), tag, font=f_bsub, fill="#FFFFFF", anchor="mm")
+        y += leg_row_h + leg_row_gap
+    y = y - leg_row_gap + 24
+
+    # 6. Джерело оновлення (для lvl == 0 воно вже всередині звернення — не дублюємо)
+    if show_bottom_source:
+        draw.text((sc(W / 2), sc(y + 12)), source_note, font=fsrc, fill=TEXT_SEC, anchor="mm")
+        y += src_block_h
+
+    # 7. Нижня плашка сайту
+    draw.rounded_rectangle(
+        [sc(CX0), sc(y), sc(CX1), sc(y + link_h)],
+        radius=sc(18), fill=BG_SUB
+    )
+    draw.text((sc(W / 2), sc(y + link_h / 2)), site_display, font=flu, fill=TEXT_MUTED, anchor="mm")
+    y += link_h + 18
+
+    # 8. Коротке пояснення відновлення
+    for fline in footer_note_lines:
+        draw.text((sc(W / 2), sc(y + 13)), fline, font=fnote, fill=TEXT_DARK, anchor="mm")
+        y += 28
+
+    img_final = img.resize((W, total_h), Image.Resampling.LANCZOS)
+    buf = io.BytesIO()
+    img_final.save(buf, format="JPEG", quality=92, optimize=True, progressive=True, subsampling=0)
+    return buf.getvalue()
 
 def render_daily_schedule_card(
     now: datetime,
@@ -772,6 +1235,7 @@ def render_daily_schedule_card(
     badge_bg: str = None,
     badge_fg: str = None,
     extra_note: str = "",
+    grid_level: int = 66,
 ) -> bytes:
     """Генерує легку JPEG-картку графіка в пам'яті (BytesIO), не зберігаючи файли на диск."""
     from PIL import Image, ImageDraw
@@ -909,7 +1373,7 @@ def render_daily_schedule_card(
     draw.text((sc(CX0), sc(y + 28)), format_date_card_ua(now), font=fd, fill=TEXT_DARK, anchor="lm")
     y += 56 + 28
 
-    # 3. Блок підстанції та черги
+    # 3. Блок підстанції та черги + компактна 4-сегментна батарейка справа
     sub_h = 128
     draw.rounded_rectangle(
         [sc(CX0), sc(y), sc(CX1), sc(y + sub_h)],
@@ -918,6 +1382,18 @@ def render_daily_schedule_card(
     _draw_plug_icon(draw, sc(CX0 + 26), sc(y + 24), sc(30), "#374151")
     draw.text((sc(CX0 + 68), sc(y + 40)), substation_name, font=fs, fill=TEXT_DARK, anchor="lm")
     draw.text((sc(CX0 + 28), sc(y + 90)), queue_name, font=fq, fill=TEXT_DARK, anchor="lm")
+
+    lvl = _normalize_grid_level(grid_level)
+    lmeta = GRID_LEVELS[lvl]
+    f_bpct = _load_card_font(sc(28), bold=True)
+    f_bsub = _load_card_font(sc(18), bold=False)
+    mb_w, mb_h = 200, 44
+    mb_x1 = CX1 - 28
+    mb_x0 = mb_x1 - mb_w
+    mb_cx = (mb_x0 + mb_x1) / 2
+    draw.text((sc(mb_cx), sc(y + 25)), f"{lvl}%", font=f_bpct, fill=TEXT_DARK, anchor="mm")
+    _draw_battery_widget(draw, sc(mb_x0), sc(y + 42), sc(mb_w), sc(mb_h), level=lvl, border_w=sc(3))
+    draw.text((sc(mb_cx), sc(y + 104)), lmeta["short_sub"], font=f_bsub, fill=TEXT_SEC, anchor="mm")
     y += sub_h
 
     if note_lines:
@@ -1103,27 +1579,62 @@ def send_daily_schedule_summary(now: datetime, merged_events):
     site_display = "mixaua.github.io/Grafik"
 
     sent_ok = False
+    sent_msg_id = None
     community_outages = get_community_outages()
-    card_kwargs = {}
+    grid_state = get_grid_state()
+    grid_level = grid_state["level"]
+    reply_markup = build_grid_card_reply_markup(site_plain_url)
+
+    card_kwargs = {"grid_level": grid_level}
     if community_outages:
         ranges_str = ", ".join(f"{o.get('start_str', '')}–{o.get('end_str', '')}" for o in community_outages if o.get('start_str') and o.get('end_str'))
-        card_kwargs = {
+        card_kwargs.update({
             "header_title": "НАРОДНИЙ ГРАФІК",
             "badge_text": "Оновлено",
             "badge_bg": "#FEF3C7",
             "badge_fg": "#92400E",
             "extra_note": f"Аварійне відключення: {ranges_str}" if ranges_str else "",
-        }
+        })
     try:
-        img_bytes = render_daily_schedule_card(
-            now, timeline, substation_name, queue_name, site_display, preview_days=preview_days, **card_kwargs
-        )
-        caption = f"📅 *{escape_markdown_v2(format_date_card_ua(now))}* · {escape_markdown_v2(queue_name)}"
-        sent_ok = send_telegram_photo(
+        if grid_level == 0:
+            vote_prompt = (
+                f"\n\nКоли світло повернеться відповідно до графіку — підкажіть мені реакцією "
+                f"(лише для абонентів: {queue_name}):\n"
+                f"{REACTION_ON} — світло є · {REACTION_OFF} — світла немає\n"
+                f"Відновлення при перевазі {REACTION_ON} на {GRID_VOTE_THRESHOLD}+ — і лише під цією (останньою) карткою."
+            )
+            img_bytes = render_grid_emergency_card(
+                now, substation_name, queue_name, site_display,
+                grid_level=0,
+                source_note=grid_state["source_note"],
+            )
+            caption = (
+                f"🚨 *{escape_markdown_v2(format_date_card_ua(now))}* · {escape_markdown_v2(queue_name)} · Аварійний режим"
+                f"{escape_markdown_v2(vote_prompt)}"
+            )
+        else:
+            mode_note = GRID_MODE_NOTES.get(grid_level, "")
+            note_line = f"\n\n{mode_note}" if mode_note else ""
+            morning_line = "\nПідготував для вас актуальний графік на сьогодні — тримайте!"
+            vote_prompt = (
+                f"\n\nДопоможіть мені тримати статус точним (лише для абонентів: {queue_name}):\n"
+                f"{REACTION_ON} — світло є за графіком · {REACTION_OFF} — світла немає поза планом\n"
+                f"Зміна при різниці від {GRID_VOTE_THRESHOLD} реакцій — і лише під цією (останньою) карткою. "
+                f"Інші емоджі теж можна ставити, я рахую тільки ці дві."
+            )
+            img_bytes = render_daily_schedule_card(
+                now, timeline, substation_name, queue_name, site_display, preview_days=preview_days, **card_kwargs
+            )
+            caption = (
+                f"📅 *{escape_markdown_v2(format_date_card_ua(now))}* · {escape_markdown_v2(queue_name)}"
+                f"{escape_markdown_v2(morning_line)}"
+                f"{escape_markdown_v2(note_line)}"
+                f"{escape_markdown_v2(vote_prompt)}"
+            )
+        sent_ok, sent_msg_id = _send_telegram_photo_ex(
             img_bytes,
             caption=caption,
-            button_text="Повний графік ↗",
-            button_url=site_plain_url,
+            reply_markup=reply_markup,
         )
     except Exception as e:
         print(f"⚠️ Не вдалося згенерувати/надіслати картку: {e}")
@@ -1161,6 +1672,9 @@ def send_daily_schedule_summary(now: datetime, merged_events):
 
     if sent_ok:
         state[today_key] = True
+        if isinstance(sent_msg_id, int) and sent_msg_id > 0:
+            state["grid_card_message_id"] = sent_msg_id
+            state["grid_card_date"] = now.strftime('%Y-%m-%d')
         save_weather_state(state)
         print(f"✅ Короткий графік на {now.strftime('%Y-%m-%d')} надіслано.")
 
@@ -2136,9 +2650,12 @@ def run_bot():
         send_daily_schedule_summary(now, merged)
 
     gav_status = get_gav_status()
+    current_grid_level = get_grid_state()["level"]
     sent = False
     day_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
-    for i, ev in enumerate(merged):
+    if current_grid_level == 0:
+        print("⏸️ Аварійний режим (0%) — планові нагадування та література на паузі.")
+    for i, ev in enumerate([] if current_grid_level == 0 else merged):
         if ev['start'] <= now_m_total < ev['end']:
             diff = ev['end'] - now_m_total
             if 0 < diff <= 30:

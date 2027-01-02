@@ -21,6 +21,12 @@ NEWS_SIMILARITY_THRESHOLD = 0.80
 COMMUNITY_OUTAGE_MODE = "admin_only"  # "admin_only" | пізніше "subscribers" (2 підтвердження)
 COMMUNITY_CONSENSUS_THRESHOLD = 2
 COMMUNITY_TOLERANCE_MIN = 30
+GRID_DEFAULT_LEVEL = 66
+GRID_VOTE_THRESHOLD = 10  # різниця між реакціями (👻 - ⚡ >= 10 або ⚡ - 👻 >= 10)
+REACTION_ON = "⚡"
+REACTION_OFF = "👻"
+SITE_PLAIN_URL = "https://mixaua.github.io/Grafik"
+SITE_DISPLAY = "mixaua.github.io/Grafik"
 kyiv_tz = ZoneInfo("Europe/Kiev")
 client = genai.Client(api_key=os.getenv('GEMINI_API_KEY'))
 
@@ -449,7 +455,9 @@ ADMIN_TEMPLATE_HINT = (
     "• 0638 1138 → 06:00–11:00\n"
     "• 06:38-11:38 → 06:00–11:00\n"
     "• 6 11 → 06:00–11:00\n"
-    "• 0 → відбій (повернути базовий графік)"
+    "• 0 → аварійний режим (0%, графік на паузі)\n"
+    "• 66 → відновити базовий графік (66%, 48/24)\n"
+    "• відбій → очистити ручні аварійні вікна"
 )
 
 def parse_outage_input(text):
@@ -457,7 +465,7 @@ def parse_outage_input(text):
     if not text:
         return (None, None)
     s = str(text).strip().lower()
-    if s in ("0", "відбій", "скасувати", "очистити", "/clear", "clear", "reset"):
+    if s in ("відбій", "скасувати", "очистити", "/clear", "clear", "reset"):
         return ("clear", None)
 
     sh = sm = eh = em = None
@@ -635,6 +643,8 @@ def publish_community_card(db, kyiv_now, note_text="", cleared=False):
                 f"⚠️ <b>Народний графік оновлено</b> · {html_lib.escape(ranges_txt, quote=False)}"
             )
 
+        raw_gs = db.get("grid_state") if isinstance(db.get("grid_state"), dict) else {}
+        grid_level = raw_gs.get("level", GRID_DEFAULT_LEVEL)
         img_bytes = nb.render_daily_schedule_card(
             now_naive,
             timeline,
@@ -647,6 +657,7 @@ def publish_community_card(db, kyiv_now, note_text="", cleared=False):
             badge_bg=badge_bg,
             badge_fg=badge_fg,
             extra_note=note_text,
+            grid_level=grid_level,
         )
         data = {
             'chat_id': chat_id,
@@ -684,8 +695,222 @@ def publish_community_card(db, kyiv_now, note_text="", cleared=False):
         print(f"❌ Помилка текстового фолбеку «Народний графік»: {e}")
         return False
 
+def _load_nb_module():
+    try:
+        import notification_bot as nb
+        return nb
+    except ImportError:
+        from scripts import notification_bot as nb
+        return nb
+
+def _read_state_card_message_id(state_path="scripts/state.json"):
+    """Читає grid_card_message_id із scripts/state.json (read-only), щоб синхронізувати ранкову картку."""
+    try:
+        if not os.path.exists(state_path):
+            return 0
+        with open(state_path, "r", encoding="utf-8") as f:
+            st = json.load(f)
+        mid = st.get("grid_card_message_id", 0)
+        return int(mid) if isinstance(mid, int) and mid > 0 else 0
+    except Exception:
+        return 0
+
+def _compute_grid_slot_info(db, kyiv_now):
+    """Обчислює поточний слот, таймлайн і статус планового вимкнення за тими самими правилами, що й notification_bot."""
+    nb = _load_nb_module()
+    now_naive = kyiv_now.replace(tzinfo=None)
+    day_start = now_naive.replace(hour=0, minute=0, second=0, microsecond=0)
+    now_m = now_naive.hour * 60 + now_naive.minute
+    active = db.get("community_outages") or []
+    all_events = []
+
+    if nb.BOT_MODE == "cyclic":
+        substation_name = "Ульянівська підстанція"
+        queue_name = f"Черга {nb.CYCLIC_QUEUE}"
+        for d_off in range(3):
+            t_date = now_naive.date() + timedelta(days=d_off)
+            for val in nb.get_cyclic_day_slots(nb.CYCLIC_QUEUE, t_date):
+                s_p, e_p = val.split('-')
+                sh, sm = map(int, s_p.strip().split(':'))
+                eh, em = map(int, e_p.strip().split(':'))
+                st = sh * 60 + sm + d_off * 1440
+                et = (1440 if (eh == 0 and em == 0) or eh == 24 else eh * 60 + em) + d_off * 1440
+                all_events.append({'start': st, 'end': et})
+        preview_offsets = (1, 2)
+    else:
+        substation_name = "Графік погодинних відключень"
+        queue_name = "Черга 6.2"
+        ua_days = ["понеділок", "вівторок", "середа", "четвер", "п'ятниця", "субота", "неділя"]
+        for d_off in range(2):
+            d_name = ua_days[(now_naive.weekday() + d_off) % 7]
+            for val in db.get('queues', {}).get('6.2', {}).get(d_name, []):
+                s_p, e_p = val.split('-')
+                sh, sm = map(int, s_p.strip().split(':'))
+                eh, em = map(int, e_p.strip().split(':'))
+                st = sh * 60 + sm + d_off * 1440
+                et = (1440 if (eh == 0 and em == 0) or eh == 24 else eh * 60 + em) + d_off * 1440
+                all_events.append({'start': st, 'end': et})
+        preview_offsets = (1,)
+
+    merged = nb.merge_community_outages(all_events, day_start, active)
+    timeline = nb._build_day_timeline(merged, 0)
+    preview_days = [(now_naive + timedelta(days=d_off), nb._build_day_timeline(merged, d_off)) for d_off in preview_offsets]
+
+    planned_off = nb.is_planned_off_now(merged, now_m)
+    date_part = now_naive.strftime("%Y-%m-%d")
+    slot_label = "all"
+    for slot in timeline:
+        if slot['start'] <= now_m < slot['end']:
+            slot_label = f"{slot['start']}-{slot['end']}-{slot['type']}"
+            break
+    slot_key = f"{date_part}_{slot_label}"
+
+    return {
+        "nb": nb,
+        "now_naive": now_naive,
+        "substation_name": substation_name,
+        "queue_name": queue_name,
+        "timeline": timeline,
+        "preview_days": preview_days,
+        "planned_off": planned_off,
+        "slot_key": slot_key,
+    }
+
+def _ensure_grid_state(db, slot_key):
+    """Ініціалізує grid_state та синхронізує active_message_id з найсвіжішою карткою."""
+    gs = db.get("grid_state")
+    if not isinstance(gs, dict):
+        gs = {
+            "level": GRID_DEFAULT_LEVEL,
+            "source": "default",
+            "source_note": "",
+            "updated_at": "",
+            "slot_key": slot_key,
+            "active_message_id": 0,
+            "reactions_on": 0,
+            "reactions_off": 0,
+        }
+        db["grid_state"] = gs
+        changed = True
+    else:
+        changed = False
+        if gs.get("slot_key") != slot_key:
+            gs["slot_key"] = slot_key
+            changed = True
+        if gs.get("level") not in (0, 33, 66, 100):
+            gs["level"] = GRID_DEFAULT_LEVEL
+            changed = True
+        for k in ("active_message_id", "reactions_on", "reactions_off"):
+            if not isinstance(gs.get(k), int):
+                gs[k] = 0
+                changed = True
+        # Прибираємо застарілі поля від кнопок голосування
+        for old_k in ("votes_on", "votes_off"):
+            if old_k in gs:
+                gs.pop(old_k, None)
+                changed = True
+
+    state_mid = _read_state_card_message_id()
+    if state_mid > gs.get("active_message_id", 0):
+        gs["active_message_id"] = state_mid
+        gs["reactions_on"] = 0
+        gs["reactions_off"] = 0
+        changed = True
+    return gs, changed
+
+def _extract_reaction_counts(reactions_list):
+    """Витягує кількість лише потрібних реакцій (⚡ і 👻), ігноруючи всі інші емоджі."""
+    bolt_cnt = 0
+    ghost_cnt = 0
+    for item in reactions_list or []:
+        rtype = item.get("type") or {}
+        if rtype.get("type") != "emoji":
+            continue
+        em = str(rtype.get("emoji") or "")
+        cnt = item.get("total_count")
+        if not isinstance(cnt, int) or cnt < 0:
+            continue
+        if em in (REACTION_ON, "⚡️"):
+            bolt_cnt += cnt
+        elif em == REACTION_OFF:
+            ghost_cnt += cnt
+    return bolt_cnt, ghost_cnt
+
+def _render_and_publish_grid_card(db, kyiv_now, slot_info, intro_text=""):
+    """Публікує НОВУ картку стану мережі (0% або 66%) із чистими реакціями 0/0 і повертає message_id."""
+    bot_token = os.environ.get('TELEGRAM_TOKEN')
+    chat_id = os.environ.get('TELEGRAM_CHAT_ID')
+    if not bot_token or not chat_id:
+        return None
+
+    nb = slot_info["nb"]
+    gs = db.get("grid_state") or {}
+    lvl = nb._normalize_grid_level(gs.get("level", GRID_DEFAULT_LEVEL))
+    reply_markup = nb.build_grid_card_reply_markup(SITE_PLAIN_URL)
+
+    date_str = html_lib.escape(nb.format_date_card_ua(slot_info["now_naive"]), quote=False)
+    queue_str = html_lib.escape(slot_info["queue_name"], quote=False)
+    intro_html = f"\n<i>{html_lib.escape(intro_text, quote=False)}</i>" if intro_text else ""
+
+    if lvl == 0:
+        img_bytes = nb.render_grid_emergency_card(
+            slot_info["now_naive"],
+            slot_info["substation_name"],
+            slot_info["queue_name"],
+            SITE_DISPLAY,
+            grid_level=0,
+            source_note=gs.get("source_note", ""),
+        )
+        caption = (
+            f"🚨 <b>{date_str}</b> · {queue_str} · Аварійний режим{intro_html}\n\n"
+            f"Коли світло повернеться відповідно до графіку — підкажіть мені реакцією "
+            f"(лише для абонентів: {queue_str}):\n"
+            f"{REACTION_ON} — світло є · {REACTION_OFF} — світла немає\n"
+            f"Відновлення при перевазі {REACTION_ON} на {GRID_VOTE_THRESHOLD}+ — і лише під цією (останньою) карткою."
+        )
+    else:
+        mode_note = nb.GRID_MODE_NOTES.get(lvl, "")
+        note_html = f"\n\n{html_lib.escape(mode_note, quote=False)}" if mode_note else ""
+        img_bytes = nb.render_daily_schedule_card(
+            slot_info["now_naive"],
+            slot_info["timeline"],
+            slot_info["substation_name"],
+            slot_info["queue_name"],
+            SITE_DISPLAY,
+            preview_days=slot_info["preview_days"],
+            grid_level=lvl,
+        )
+        caption = (
+            f"📅 <b>{date_str}</b> · {queue_str}{intro_html}{note_html}\n\n"
+            f"Допоможіть мені тримати статус точним (лише для абонентів: {queue_str}):\n"
+            f"{REACTION_ON} — світло є за графіком · {REACTION_OFF} — світла немає поза планом\n"
+            f"Зміна при різниці від {GRID_VOTE_THRESHOLD} реакцій — і лише під цією (останньою) карткою. "
+            f"Інші емоджі теж можна ставити, я рахую тільки ці дві."
+        )
+
+    try:
+        resp = requests.post(
+            f"https://api.telegram.org/bot{bot_token}/sendPhoto",
+            data={
+                'chat_id': chat_id,
+                'caption': caption,
+                'parse_mode': 'HTML',
+                'reply_markup': json.dumps(reply_markup),
+            },
+            files={'photo': ('schedule.jpg', img_bytes, 'image/jpeg')},
+            timeout=20,
+        )
+        if resp.ok:
+            new_mid = (resp.json().get("result") or {}).get("message_id")
+            print(f"🖼️ Опубліковано нову картку стану мережі ({lvl}%), msg_id={new_mid}.")
+            return int(new_mid) if isinstance(new_mid, int) else None
+        print(f"⚠️ sendPhoto картки стану повернув {resp.status_code}: {resp.text}")
+    except Exception as e:
+        print(f"⚠️ sendPhoto картки стану помилка: {e}")
+    return None
+
 def process_community_outage_updates(db, kyiv_now):
-    """Опитує приватні повідомлення бота через getUpdates та оновлює community_outages у database.json."""
+    """Єдиний власник getUpdates: обробляє реакції ⚡/👻 під активною карткою та приватні тригери адміна (0 і 66)."""
     changed = False
     now_ts = time.time()
 
@@ -700,6 +925,16 @@ def process_community_outage_updates(db, kyiv_now):
         changed = True
         print(f"🧹 Очищено прострочені аварійні вікна ({len(prev_outages) - len(active_outages)} шт.).")
 
+    slot_info = None
+    try:
+        slot_info = _compute_grid_slot_info(db, kyiv_now)
+        gs, gs_changed = _ensure_grid_state(db, slot_info["slot_key"])
+        if gs_changed:
+            changed = True
+    except Exception as e:
+        print(f"⚠️ Не вдалося обчислити slot_info для grid_state: {e}")
+        gs = db.get("grid_state") if isinstance(db.get("grid_state"), dict) else None
+
     bot_token = os.environ.get('TELEGRAM_TOKEN')
     chat_id = os.environ.get('TELEGRAM_CHAT_ID')
     if not bot_token or not chat_id:
@@ -709,7 +944,7 @@ def process_community_outage_updates(db, kyiv_now):
     try:
         resp = requests.get(
             f"https://api.telegram.org/bot{bot_token}/getUpdates",
-            params={'offset': offset, 'timeout': 0, 'allowed_updates': json.dumps(['message'])},
+            params={'offset': offset, 'timeout': 0, 'allowed_updates': json.dumps(['message', 'message_reaction_count'])},
             timeout=12,
         )
         if not resp.ok:
@@ -725,6 +960,71 @@ def process_community_outage_updates(db, kyiv_now):
         uid = upd.get("update_id")
         if isinstance(uid, int) and uid > max_uid:
             max_uid = uid
+
+        # --- ГІЛКА 1: Реакції під активною карткою (message_reaction_count) ---
+        mrc = upd.get("message_reaction_count")
+        if isinstance(mrc, dict):
+            if slot_info is None or gs is None:
+                continue
+            mrc_chat_id = str((mrc.get("chat") or {}).get("id") or "")
+            mrc_msg_id = mrc.get("message_id")
+            if mrc_chat_id and str(chat_id).lstrip("-").isdigit() and mrc_chat_id != str(chat_id):
+                continue
+            active_mid = int(gs.get("active_message_id") or 0)
+            # Реакції під старими картками повністю ігноруються
+            if not isinstance(mrc_msg_id, int) or active_mid == 0 or mrc_msg_id != active_mid:
+                continue
+
+            bolt_cnt, ghost_cnt = _extract_reaction_counts(mrc.get("reactions"))
+            if gs.get("reactions_on") != bolt_cnt or gs.get("reactions_off") != ghost_cnt:
+                gs["reactions_on"] = bolt_cnt
+                gs["reactions_off"] = ghost_cnt
+                changed = True
+
+            cur_level = gs.get("level", GRID_DEFAULT_LEVEL)
+            time_hm = kyiv_now.strftime("%H:%M")
+
+            if cur_level != 0 and (ghost_cnt - bolt_cnt) >= GRID_VOTE_THRESHOLD:
+                gs["level"] = 0
+                gs["source"] = "subscribers"
+                gs["source_note"] = (
+                    f"Дякую за ваші реакції! Я їх врахував (привидів: {ghost_cnt}, блискавок: {bolt_cnt} о {time_hm})"
+                )
+                gs["updated_at"] = kyiv_now.strftime("%d.%m %H:%M")
+                gs["reactions_on"] = 0
+                gs["reactions_off"] = 0
+                intro_0 = random.choice([
+                    "Дякую за ваші реакції! Я їх врахував і поставив графік на паузу, щоб не вводити вас в оману.",
+                    "Отримав ваші сигнали й одразу оновив статус — дякую, що допомагаєте мені тримати актуальну картину!",
+                    "Спасибі, що підказали! Бачу по реакціях, що світло зникло поза планом, тож перемикаю картку в аварійний режим.",
+                ])
+                new_mid = _render_and_publish_grid_card(db, kyiv_now, slot_info, intro_text=intro_0)
+                if new_mid:
+                    gs["active_message_id"] = new_mid
+                changed = True
+                print(f"🚨 Перехід 66% → 0% за різницею реакцій (👻 {ghost_cnt} - ⚡ {bolt_cnt} = {ghost_cnt - bolt_cnt}).")
+            elif cur_level == 0 and (bolt_cnt - ghost_cnt) >= GRID_VOTE_THRESHOLD:
+                gs["level"] = GRID_DEFAULT_LEVEL
+                gs["source"] = "subscribers"
+                gs["source_note"] = (
+                    f"Дякую за ваші реакції! Відновлено (блискавок: {bolt_cnt}, привидів: {ghost_cnt} о {time_hm})"
+                )
+                gs["updated_at"] = kyiv_now.strftime("%d.%m %H:%M")
+                gs["reactions_on"] = 0
+                gs["reactions_off"] = 0
+                intro_66 = random.choice([
+                    "Дякую за ваші реакції! Радий, що світло знову за графіком — я вже повернув актуальну картку.",
+                    "Отримав ваші «блискавки» й оновив графік! Дякую, що допомагаєте тримати всіх у курсі.",
+                    "Спасибі за добрі новини! Я врахував ваші сигнали й повернув робочий цикл 48/24.",
+                ])
+                new_mid = _render_and_publish_grid_card(db, kyiv_now, slot_info, intro_text=intro_66)
+                if new_mid:
+                    gs["active_message_id"] = new_mid
+                changed = True
+                print(f"✅ Відновлення 0% → 66% за різницею реакцій (⚡ {bolt_cnt} - 👻 {ghost_cnt} = {bolt_cnt - ghost_cnt}).")
+            continue
+
+        # --- ГІЛКА 2: Приватні повідомлення адміна (message) ---
         msg = upd.get("message") or {}
         chat = msg.get("chat") or {}
         if chat.get("type") != "private":
@@ -738,6 +1038,32 @@ def process_community_outage_updates(db, kyiv_now):
         is_admin = is_telegram_admin(user_id, bot_token, chat_id)
         if COMMUNITY_OUTAGE_MODE == "admin_only" and not is_admin:
             _send_dm_reply(bot_token, dm_chat_id, "ℹ️ Ця функція зараз тестується лише адміністратором.")
+            continue
+
+        # Тригери адміна для батарейки мережі: лише "0" та "66"
+        if text in ("0", "66") and is_admin and slot_info is not None and gs is not None:
+            new_lvl = int(text)
+            gs["level"] = new_lvl
+            gs["source"] = "admin"
+            gs["source_note"] = (
+                f"Оновлено за сигналом адміністратора о {kyiv_now.strftime('%H:%M')}"
+                if new_lvl == 0
+                else f"Відновлено за сигналом адміністратора о {kyiv_now.strftime('%H:%M')}"
+            )
+            gs["updated_at"] = kyiv_now.strftime("%d.%m %H:%M")
+            gs["reactions_on"] = 0
+            gs["reactions_off"] = 0
+            admin_intro = (
+                "Отримав оновлення від адміністратора — тимчасово ставлю графік на паузу."
+                if new_lvl == 0
+                else "Отримав відбій від адміністратора — повертаю актуальний графік 48/24!"
+            )
+            new_mid = _render_and_publish_grid_card(db, kyiv_now, slot_info, intro_text=admin_intro)
+            if new_mid:
+                gs["active_message_id"] = new_mid
+            changed = True
+            label = "аварійний (0%)" if new_lvl == 0 else "стандартний графік (66%, 48/24)"
+            _send_dm_reply(bot_token, dm_chat_id, f"✅ Перемкнено на режим {label}. Нову картку опубліковано в каналі.")
             continue
 
         action, parsed = parse_outage_input(text)
