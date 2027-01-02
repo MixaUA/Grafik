@@ -176,6 +176,23 @@ def send_telegram_message(message_text, button_text=None, button_url=None):
         return False
     return True
 
+def _delete_telegram_message(message_id):
+    """Безпечно видаляє попереднє повідомлення в каналі (best-effort, без падінь при відмові)."""
+    bot_token = os.environ.get('TELEGRAM_TOKEN')
+    chat_id = os.environ.get('TELEGRAM_CHAT_ID')
+    if not bot_token or not chat_id or not isinstance(message_id, int) or message_id <= 0:
+        return False
+    url = f"https://api.telegram.org/bot{bot_token}/deleteMessage"
+    try:
+        resp = requests.post(url, json={'chat_id': chat_id, 'message_id': message_id}, timeout=12)
+        if resp.ok:
+            print(f"🧹 Стару картку (msg_id={message_id}) видалено.")
+            return True
+        print(f"ℹ️ Не вдалося видалити стару картку (msg_id={message_id}): {resp.status_code}")
+    except Exception as e:
+        print(f"ℹ️ deleteMessage помилка (msg_id={message_id}): {e}")
+    return False
+
 def _send_telegram_photo_ex(png_bytes, caption=None, button_text=None, button_url=None, reply_markup=None):
     """Надсилає фото в Telegram і повертає кортеж (ok, message_id)."""
     bot_token = os.environ.get('TELEGRAM_TOKEN')
@@ -339,22 +356,24 @@ def _normalize_grid_level(value):
 
 GRID_SOURCE_META = {
     "subscribers": {
-        "badge": "ЗА РЕАКЦІЯМИ КОРИСТУВАЧІВ",
-        "caption": "👥 Створено за реакціями користувачів",
-        "short": "За реакціями користувачів",
+        "badge": "Картку сформовано за реакцією: підписників",
+        "caption": "👥 Картку сформовано за реакцією: підписників",
+        "short": "За реакцією підписників",
         "bg": "#EFF6FF",
         "border": "#93C5FD",
         "fg": "#1E40AF",
     },
     "admin": {
-        "badge": "ВІД АДМІНІСТРАТОРА",
-        "caption": "🛠 Створено адміністратором",
-        "short": "Від адміністратора",
+        "badge": "Картку сформовано за реакцією: адміністратора",
+        "caption": "🛠 Картку сформовано за реакцією: адміністратора",
+        "short": "За реакцією адміністратора",
         "bg": "#F3E8FF",
         "border": "#C4B5FD",
         "fg": "#5B21B6",
     },
 }
+
+GRID_CARD_MAX_AGE_SEC = 22 * 3600  # запас 2 год до автовидалення повідомлень у каналі (24 год)
 
 def get_grid_state(db_path='database.json'):
     """Читає поточний стан батарейки мережі з database.json (read-only)."""
@@ -365,6 +384,7 @@ def get_grid_state(db_path='database.json'):
         "updated_at": "",
         "slot_key": "",
         "active_message_id": 0,
+        "active_message_ts": 0,
         "reactions_on": 0,
         "reactions_off": 0,
     }
@@ -377,6 +397,7 @@ def get_grid_state(db_path='database.json'):
         if not isinstance(gs, dict):
             return default_state
         amid = gs.get("active_message_id", 0)
+        amts = gs.get("active_message_ts", 0)
         return {
             "level": _normalize_grid_level(gs.get("level", GRID_DEFAULT_LEVEL)),
             "source": str(gs.get("source") or "default"),
@@ -384,12 +405,48 @@ def get_grid_state(db_path='database.json'):
             "updated_at": str(gs.get("updated_at") or "").strip(),
             "slot_key": str(gs.get("slot_key") or "").strip(),
             "active_message_id": int(amid) if isinstance(amid, int) else 0,
+            "active_message_ts": int(amts) if isinstance(amts, (int, float)) else 0,
             "reactions_on": int(gs.get("reactions_on", 0) or 0),
             "reactions_off": int(gs.get("reactions_off", 0) or 0),
         }
     except Exception as e:
         print(f"⚠️ Не вдалося прочитати grid_state: {e}")
         return default_state
+
+def get_latest_grid_card_info(grid_state, state, now_dt=None):
+    """Повертає (message_id, sent_ts) найсвіжішої опублікованої картки з database.json і state.json."""
+    db_mid = int((grid_state or {}).get("active_message_id") or 0)
+    db_ts = int((grid_state or {}).get("active_message_ts") or 0)
+    st_mid = int((state or {}).get("grid_card_message_id") or 0) if isinstance((state or {}).get("grid_card_message_id"), int) else 0
+    st_ts = int((state or {}).get("grid_card_sent_ts") or 0) if isinstance((state or {}).get("grid_card_sent_ts"), (int, float)) else 0
+
+    if st_mid >= db_mid and st_mid > 0:
+        mid, ts = st_mid, st_ts
+    elif db_mid > 0:
+        mid, ts = db_mid, db_ts
+    else:
+        return 0, 0
+
+    # Фолбек для старих записів, створених до появи active_message_ts / grid_card_sent_ts
+    if ts <= 0 and now_dt is not None:
+        upd = str((grid_state or {}).get("updated_at") or "").strip()
+        if upd:
+            try:
+                parsed = datetime.strptime(f"{now_dt.year}.{upd}", "%Y.%d.%m %H:%M")
+                kyiv_tz = ZoneInfo("Europe/Kyiv")
+                ts = int(parsed.replace(tzinfo=kyiv_tz).timestamp())
+            except Exception:
+                ts = 0
+        if ts <= 0:
+            gdate = str((state or {}).get("grid_card_date") or "").strip()
+            if gdate:
+                try:
+                    parsed = datetime.strptime(gdate, "%Y-%m-%d")
+                    kyiv_tz = ZoneInfo("Europe/Kyiv")
+                    ts = int(parsed.replace(tzinfo=kyiv_tz).timestamp())
+                except Exception:
+                    ts = 0
+    return mid, ts
 
 def is_planned_off_now(merged_events, now_m_total):
     """Перевіряє, чи зараз за плановим графіком світло має бути вимкнене."""
@@ -999,6 +1056,7 @@ def render_grid_emergency_card(
     source_note: str = "",
     grid_source: str = "",
     timeline=None,
+    ghost_ack_count: int = 0,
 ) -> bytes:
     """Генерує картку аварійного стану (0%): батарейка на своєму місці в шапці, живе повідомлення підписникам і легенда міні-батарейками."""
     from PIL import Image, ImageDraw
@@ -1050,28 +1108,32 @@ def render_grid_emergency_card(
     tmp_draw = ImageDraw.Draw(tmp_img)
 
     if lvl == 0:
-        msg_title = "Графік тимчасово на паузі"
-        if source_note:
-            clean_note = source_note.strip().rstrip(".")
+        if ghost_ack_count and ghost_ack_count > 0:
+            msg_title = "Аварія триває"
             msg_body = (
-                f"{clean_note}. Якщо світло повернеться відповідно до графіку — "
-                "поставте реакцію «блискавка» під цією карткою, і я все поверну."
+                f"Дякую за ваші «привиди» ({int(ghost_ack_count)})! Бачу, що світла досі немає — "
+                "оновив картку й знову чекаю на вашу активність. "
+                "Щойно години знову збігатимуться з реальністю, запускайте графік «блискавками» (10+) "
+                "— або чекаємо на команду адміністратора."
             )
         else:
+            msg_title = "Графік тимчасово на паузі"
             msg_body = (
-                "Фіксується позапланове відключення. Якщо світло повернеться відповідно "
-                "до графіку — поставте реакцію «блискавка» під цією карткою, і я все поверну."
+                "Друзі! Я ваш невтомний помічник — сам не бачу, коли повертається світло, "
+                "тому покладаюся на вас або на команду адміністратора. "
+                "Зараз аварія: «привиди» (10+) підтверджують, що нічого не змінилося, "
+                "а «блискавки» (10+) перезапускають графік, коли години знову збігаються з реальністю."
             )
-        msg_hint = f"Лише для абонентів: {queue_name}. Працює тільки під цією (останньою) карткою."
+        msg_hint = ""
         footer_note_text = GRID_MODE_NOTES[0]
     else:
         msg_title = meta["title"]
         msg_body = f"Поточний орієнтовний режим: {meta['title']} ({meta['legend_desc']})."
-        msg_hint = f"Лише для абонентів: {queue_name}. Працює тільки під цією (останньою) карткою."
+        msg_hint = ""
         footer_note_text = "Як тільки світло повернеться відповідно до графіку,\nя поверну базовий цикл."
 
-    body_lines = _wrap_text_lines(tmp_draw, msg_body, fmsg_body, CONTENT_W - 76, S)
-    hint_lines = _wrap_text_lines(tmp_draw, msg_hint, fmsg_hint, CONTENT_W - 76, S) if msg_hint else []
+    body_lines = _wrap_text_lines(tmp_draw, msg_body, fmsg_body, CONTENT_W - 88, S)
+    hint_lines = _wrap_text_lines(tmp_draw, msg_hint, fmsg_hint, CONTENT_W - 88, S) if msg_hint else []
     footer_note_lines = []
     for raw_part in footer_note_text.split("\n"):
         footer_note_lines.extend(_wrap_text_lines(tmp_draw, raw_part, fnote, CONTENT_W - 40, S))
@@ -1079,20 +1141,21 @@ def render_grid_emergency_card(
     legend_levels = GRID_ACTIVE_LEGEND_LEVELS if lvl in GRID_ACTIVE_LEGEND_LEVELS else (0, 33, 66, 100)
 
     src_meta = GRID_SOURCE_META.get((grid_source or "").strip().lower())
-    fsrc_pill = _load_card_font(sc(18), bold=True)
-    src_pill_h = 34 if src_meta else 0
-    src_pill_gap = 18 if src_meta else 0
+    fsrc_b = _load_card_font(sc(20), bold=True)
+    fsrc_n = _load_card_font(sc(19), bold=False)
+    src_note_clean = source_note.strip().rstrip(".") if (src_meta and source_note) else ""
+    src_note_lines = _wrap_text_lines(tmp_draw, src_note_clean, fsrc_n, CONTENT_W - 44, S) if src_note_clean else []
+    src_box_h = (16 + 26 + (len(src_note_lines) * 24 + 4 if src_note_lines else 0) + 14) if src_meta else 0
+    src_box_gap = 20 if src_meta else 0
 
     sub_h = 128
     msg_panel_h = (
-        38
-        + src_pill_h
-        + src_pill_gap
+        34
         + 46
         + 20
         + len(body_lines) * 36
         + ((22 + 2 + 20 + len(hint_lines) * 32) if hint_lines else 0)
-        + 36
+        + 34
     )
     ref_timeline = list(timeline) if (lvl == 0 and timeline) else []
     ref_row_h = 44
@@ -1115,7 +1178,9 @@ def render_grid_emergency_card(
         + 56          # date
         + 28
         + sub_h       # substation box (same anchor battery)
-        + 28
+        + src_box_gap
+        + src_box_h   # separate source block (admin / subscribers)
+        + 24
         + msg_panel_h # human-friendly notice panel
         + ref_box_gap
         + ref_box_h   # dimmed reference schedule for comparison
@@ -1177,24 +1242,33 @@ def render_grid_emergency_card(
     draw.text((sc(mb_cx), sc(y + 25)), f"{lvl}%", font=f_bpct, fill=meta["accent"] if lvl == 0 else TEXT_DARK, anchor="mm")
     _draw_battery_widget(draw, sc(mb_x0), sc(y + 42), sc(mb_w), sc(mb_h), level=lvl, border_w=sc(3))
     draw.text((sc(mb_cx), sc(y + 104)), meta["short_sub"], font=f_bsub, fill=TEXT_SEC, anchor="mm")
-    y += sub_h + 28
+    y += sub_h
 
-    # 4. Блок живого звернення до підписників + пояснення, чому сталось
+    # 3.5. Окремий блок джерела формування картки (адміністратор / підписники)
+    if src_meta:
+        y += src_box_gap
+        draw.rounded_rectangle(
+            [sc(CX0), sc(y), sc(CX1), sc(y + src_box_h)],
+            radius=sc(16), fill=src_meta["bg"], outline=src_meta["border"], width=sc(2)
+        )
+        sy = y + 16 + 13
+        draw.text((sc(CX0 + 22), sc(sy)), src_meta["badge"], font=fsrc_b, fill=src_meta["fg"], anchor="lm")
+        sy += 26
+        if src_note_lines:
+            sy += 4
+            for sline in src_note_lines:
+                draw.text((sc(CX0 + 22), sc(sy)), sline, font=fsrc_n, fill=src_meta["fg"], anchor="lm")
+                sy += 24
+        y += src_box_h
+
+    y += 24
+
+    # 4. Блок живого звернення до підписників (без технічних міток)
     draw.rounded_rectangle(
         [sc(CX0), sc(y), sc(CX1), sc(y + msg_panel_h)],
         radius=sc(24), fill=PANEL_BG, outline=PANEL_BORDER, width=sc(2)
     )
-    my = y + 38
-    if src_meta:
-        sbadge = src_meta["badge"]
-        sb_bb = draw.textbbox((0, 0), sbadge, font=fsrc_pill)
-        sb_w = (sb_bb[2] - sb_bb[0]) / S + 56
-        draw.rounded_rectangle(
-            [sc(W / 2 - sb_w / 2), sc(my), sc(W / 2 + sb_w / 2), sc(my + src_pill_h)],
-            radius=sc(src_pill_h / 2), fill=src_meta["bg"], outline=src_meta["border"], width=sc(2)
-        )
-        draw.text((sc(W / 2), sc(my + src_pill_h / 2)), sbadge, font=fsrc_pill, fill=src_meta["fg"], anchor="mm")
-        my += src_pill_h + src_pill_gap
+    my = y + 34
     draw.text((sc(W / 2), sc(my + 22)), msg_title, font=fmsg_title, fill=TEXT_DARK, anchor="mm")
     my += 46 + 20
     for bline in body_lines:
@@ -1701,11 +1775,11 @@ def _build_day_timeline(merged_events, day_offset=0):
         tl.append({'start': last, 'end': 1440, 'type': 'on', 'continues_to': None})
     return tl
 
-def send_daily_schedule_summary(now: datetime, merged_events):
-    """Раз на добу після опівночі (00:00–08:00) надсилає картку графіка на сьогодні + анонс 2 наступних діб (з текстовим фолбеком)."""
+def send_daily_schedule_summary(now: datetime, merged_events, force_refresh: bool = False, replace_msg_id: int = 0):
+    """Надсилає картку графіка (раз на добу 00:00–08:00 або примусове оновлення перед 24-год автовидаленням каналу)."""
     today_key = f"daily_schedule_{now.strftime('%Y-%m-%d')}"
     state = load_weather_state()
-    if state.get(today_key):
+    if not force_refresh and state.get(today_key):
         return
 
     timeline = _build_day_timeline(merged_events, 0)
@@ -1746,12 +1820,26 @@ def send_daily_schedule_summary(now: datetime, merged_events):
             "extra_note": f"Аварійне відключення: {ranges_str}" if ranges_str else "",
         })
     try:
+        prev_on = int(grid_state.get("reactions_on", 0) or 0)
+        prev_off = int(grid_state.get("reactions_off", 0) or 0)
+        if force_refresh and (prev_on > 0 or prev_off > 0) and grid_level == 0:
+            refresh_line = (
+                f"\nДякую за ваші реакції під попередньою карткою ({REACTION_OFF}: {prev_off}, {REACTION_ON}: {prev_on})! "
+                "Я прибрав стару й виставив свіжу, щоб ніхто не плутався, тому попередні реакції обнулилися. "
+                "Знову чекаю на вашу активність під цією карткою!"
+            )
+        else:
+            refresh_line = (
+                "\nЯ прибрав стару картку й виставив свіжу, щоб вона не зникла через автовидалення дописів у каналі."
+                if force_refresh
+                else ""
+            )
         if grid_level == 0:
             vote_prompt = (
-                f"\n\nКоли світло повернеться відповідно до графіку — підкажіть мені реакцією "
-                f"(лише для абонентів: {queue_name}):\n"
-                f"{REACTION_ON} — світло є · {REACTION_OFF} — світла немає\n"
-                f"Відновлення при перевазі {REACTION_ON} на {GRID_VOTE_THRESHOLD}+ — і лише під цією (останньою) карткою."
+                f"\n\n{REACTION_OFF} ({GRID_VOTE_THRESHOLD}+) — підтвердити, що світла досі немає "
+                f"(оновлю картку не частіше ніж раз на 6 год).\n"
+                f"{REACTION_ON} ({GRID_VOTE_THRESHOLD}+) — перезапустити графік, коли години знову збігаються з реальністю.\n"
+                f"Лише для абонентів: {queue_name}."
             )
             img_bytes = render_grid_emergency_card(
                 now, substation_name, queue_name, site_display,
@@ -1763,17 +1851,21 @@ def send_daily_schedule_summary(now: datetime, merged_events):
             caption = (
                 f"🚨 *{escape_markdown_v2(format_date_card_ua(now))}* · {escape_markdown_v2(queue_name)} · Аварійний режим"
                 f"{escape_markdown_v2(src_cap_line)}"
+                f"{escape_markdown_v2(refresh_line)}"
                 f"{escape_markdown_v2(vote_prompt)}"
             )
         else:
             mode_note = GRID_MODE_NOTES.get(grid_level, "")
             note_line = f"\n\n{mode_note}" if mode_note else ""
-            morning_line = "\nПідготував для вас актуальний графік на сьогодні — тримайте!"
+            morning_line = (
+                refresh_line
+                if force_refresh
+                else "\nПідготував для вас актуальний графік на сьогодні — тримайте!"
+            )
             vote_prompt = (
-                f"\n\nДопоможіть мені тримати статус точним (лише для абонентів: {queue_name}):\n"
-                f"{REACTION_ON} — світло є за графіком · {REACTION_OFF} — світла немає поза планом\n"
-                f"Зміна при різниці від {GRID_VOTE_THRESHOLD} реакцій — і лише під цією (останньою) карткою. "
-                f"Інші емоджі теж можна ставити, я рахую тільки ці дві."
+                f"\n\nЯкщо світло зникло й графік перестав відповідати ситуації — ставте під цією (останньою) карткою {REACTION_OFF} "
+                f"(потрібно {GRID_VOTE_THRESHOLD}+ «привидів», щоб перевести в аварійний режим).\n"
+                f"Лише для абонентів: {queue_name}. Інші емоджі теж можна ставити."
             )
             img_bytes = render_daily_schedule_card(
                 now, timeline, substation_name, queue_name, site_display, preview_days=preview_days, **card_kwargs
@@ -1825,12 +1917,17 @@ def send_daily_schedule_summary(now: datetime, merged_events):
         sent_ok = send_telegram_message(msg)
 
     if sent_ok:
-        state[today_key] = True
+        if grid_level != 0:
+            state[today_key] = True
         if isinstance(sent_msg_id, int) and sent_msg_id > 0:
+            if force_refresh and isinstance(replace_msg_id, int) and replace_msg_id > 0 and replace_msg_id != sent_msg_id:
+                _delete_telegram_message(replace_msg_id)
             state["grid_card_message_id"] = sent_msg_id
             state["grid_card_date"] = now.strftime('%Y-%m-%d')
+            state["grid_card_sent_ts"] = int(time.time())
         save_weather_state(state)
-        print(f"✅ Короткий графік на {now.strftime('%Y-%m-%d')} надіслано.")
+        kind = "Оновлена (keep-alive)" if force_refresh else "Короткий графік"
+        print(f"✅ {kind} на {now.strftime('%Y-%m-%d')} надіслано.")
 
 # ============================================================
 # --- ПОГОДА ---
@@ -2800,9 +2897,18 @@ def run_bot():
         print(f"  - {format_time_display(ev['start'])} -> {format_time_display(ev['end'])}")
     print("--------------------------------")
 
-    current_grid_level = get_grid_state()["level"]
+    grid_state = get_grid_state()
+    current_grid_level = grid_state["level"]
+
     if current_grid_level == 0:
-        print("❄️ Аварійний режим (0%) — усі розсилки заморожено (картка, нагадування, література, погода), щоб аварійна картка залишалась останньою.")
+        state_now = load_weather_state()
+        latest_mid, latest_ts = get_latest_grid_card_info(grid_state, state_now, now_dt=now)
+        card_age_sec = (time.time() - latest_ts) if latest_ts > 0 else GRID_CARD_MAX_AGE_SEC
+        if latest_mid == 0 or card_age_sec >= GRID_CARD_MAX_AGE_SEC:
+            print(f"♻️ Аварійній картці вже {int(card_age_sec // 3600)} год — замінюю її новою перед автовидаленням каналу (24 год).")
+            send_daily_schedule_summary(now, merged, force_refresh=True, replace_msg_id=latest_mid)
+        else:
+            print("❄️ Аварійний режим (0%) — усі розсилки заморожено (картка, нагадування, література, погода), щоб аварійна картка залишалась останньою.")
         return
 
     if 0 <= now_h < 8:
