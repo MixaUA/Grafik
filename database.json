@@ -246,7 +246,7 @@
   "gav_cleared_at": "01.01 21:45",
   "gav_cleared_by": "new_schedule",
   "community_outages": [],
-  "last_tg_update_id": 624736806,
+  "last_tg_update_id": 624736808,
   "grid_state": {
     "level": 0,
     "source": "subscribers",
@@ -254,8 +254,8 @@
     "updated_at": "02.01 12:15",
     "slot_key": "2027-01-02_660-1200-on",
     "active_message_id": 2252,
-    "reactions_on": 0,
-    "reactions_off": 21,
+    "reactions_on": 1,
+    "reactions_off": 20,
     "active_message_ts": 1798884934,
     "last_ghost_ack_ts": 1798884931
   }
