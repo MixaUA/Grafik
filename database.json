@@ -246,5 +246,15 @@
   "gav_cleared_at": "01.01 21:45",
   "gav_cleared_by": "new_schedule",
   "community_outages": [],
-  "last_tg_update_id": 624736760
+  "last_tg_update_id": 624736760,
+  "grid_state": {
+    "level": 66,
+    "source": "default",
+    "source_note": "",
+    "updated_at": "",
+    "slot_key": "2027-01-02_360-660-off",
+    "active_message_id": 0,
+    "reactions_on": 0,
+    "reactions_off": 0
+  }
 }
